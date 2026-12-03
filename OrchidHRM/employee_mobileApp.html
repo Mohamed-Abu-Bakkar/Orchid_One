@@ -1505,6 +1505,38 @@ Submit Request
                          'bg-secondary-fixed text-secondary');
                     badge.textContent = item.status === 'awaiting_employee_confirmation' ? 'Needs confirmation' : item.status.replaceAll('_', ' ');
                     card.append(iconWrap, copy, badge);
+                    if (item.type === 'leave' && item.status === 'pending') {
+                        const cancelButton = document.createElement('button');
+                        cancelButton.type = 'button';
+                        cancelButton.className = 'w-full mt-1 rounded-lg px-3 py-2 text-sm font-semibold border border-outline text-primary hover:bg-surface-container-low disabled:opacity-50';
+                        cancelButton.textContent = 'Cancel request';
+                        cancelButton.setAttribute('aria-label', 'Cancel pending ' + item.title);
+                        cancelButton.addEventListener('click', async () => {
+                            if (!window.confirm('Cancel this pending leave request? Its reserved leave balance will be released.')) return;
+                            const reason = window.prompt('Cancellation reason (optional):', '');
+                            if (reason === null) return;
+                            cancelButton.disabled = true;
+                            cancelButton.textContent = 'Cancelling…';
+                            try {
+                                const response = await fetch('/api/employee/requests', {
+                                    method: 'POST',
+                                    credentials: 'same-origin',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ type: 'leave_cancel', requestId: item.id, reason })
+                                });
+                                const result = await response.json().catch(() => ({}));
+                                if (!response.ok) throw new Error(result.error || 'LEAVE_CANCELLATION_FAILED');
+                                if (typeof window.toast === 'function') window.toast('Leave request cancelled. Reserved leave balance released.');
+                                window.location.reload();
+                            } catch (error) {
+                                cancelButton.disabled = false;
+                                cancelButton.textContent = 'Cancel request';
+                                if (typeof window.toast === 'function') window.toast(error instanceof Error ? error.message.replaceAll('_', ' ') : 'Unable to cancel this request.');
+                            }
+                        });
+                        card.classList.add('flex-wrap');
+                        card.append(cancelButton);
+                    }
                     if (item.type === 'overtime' && item.status === 'awaiting_employee_confirmation') {
                         const actions = document.createElement('div');
                         actions.className = 'flex gap-2 w-full mt-3';
