@@ -1381,6 +1381,8 @@
     set("profileFirstName", p.firstName); set("profileLastName", p.lastName); set("profileDateOfBirth", p.dateOfBirth);
     set("profileEmail", p.email); set("profilePhone", p.phone);
     set("profileEmergencyName", p.emergencyContact?.name); set("profileEmergencyRelationship", p.emergencyContact?.relationship); set("profileEmergencyPhone", p.emergencyContact?.phone);
+    const bankStatus = document.getElementById("profileBankStatus");
+    if (bankStatus) bankStatus.textContent = p.bankDetailsConfigured ? "Bank details are saved securely. Enter new details below to replace them." : "No bank details saved. Add details for payroll.";
     const labels = { profileEmployeeCode: p.employeeCode, profileDesignation: p.designation, profileDepartment: window.__orchidWorkspace?.department?.name, profileJoiningDate: fmtDate(p.joiningDate) };
     Object.entries(labels).forEach(([id, value]) => { const node = document.getElementById(id); if (node) node.textContent = safe(value); });
   };
@@ -1394,6 +1396,15 @@
     if (get("profileDateOfBirth") !== originalDob && !window.confirm("You are changing your date of birth. This change will be recorded in your employee profile audit history. Continue?")) return;
     const emergencyContact = { name: get("profileEmergencyName"), relationship: get("profileEmergencyRelationship"), phone: get("profileEmergencyPhone") };
     const hasEmergency = Object.values(emergencyContact).some(Boolean);
+    const bankAccountHolder = get("profileBankAccountHolder"), bankName = get("profileBankName");
+    const bankAccountNumber = get("profileBankAccountNumber").replace(/\s/g, ""), bankAccountNumberConfirm = get("profileBankAccountNumberConfirm").replace(/\s/g, "");
+    const bankIfsc = get("profileBankIfsc").toUpperCase();
+    const hasBankInput = [bankAccountHolder, bankName, bankAccountNumber, bankIfsc].some(Boolean);
+    if (hasBankInput && (!bankAccountHolder || !bankName || !/^\d{8,18}$/.test(bankAccountNumber) || bankAccountNumber !== bankAccountNumberConfirm || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bankIfsc))) {
+      if (message) { message.textContent = "Enter all bank fields, a valid 8–18 digit account number, matching confirmation and valid IFSC."; message.className = "text-label-sm text-red-700"; }
+      return;
+    }
+    const bankDetails = hasBankInput ? { accountHolder: bankAccountHolder, bankName, accountNumber: bankAccountNumber, ifsc: bankIfsc } : undefined;
     const button = document.getElementById("employeeProfileSave");
     const message = document.getElementById("employeeProfileMessage");
     if (button) { button.disabled = true; button.textContent = "Saving…"; }
@@ -1402,6 +1413,7 @@
       type: "ORCHID_NOTIFICATION_ACTION", action: "update-my-profile",
       firstName: get("profileFirstName"), lastName: get("profileLastName"),
       dateOfBirth: get("profileDateOfBirth"), emergencyContact: hasEmergency ? emergencyContact : null,
+      ...(bankDetails ? { bankDetails } : {}),
     }, window.location.origin);
   };
 
@@ -1415,6 +1427,7 @@
       if (event.data.success) {
         if (message) { message.textContent = "Your profile has been updated."; message.className = "text-label-sm text-[#176b36]"; }
         if (button) { button.disabled = false; button.textContent = "Save changes"; }
+        ["profileBankAccountHolder", "profileBankName", "profileBankAccountNumber", "profileBankAccountNumberConfirm", "profileBankIfsc"].forEach(id => { const field = document.getElementById(id); if (field) field.value = ""; });
         window.__orchidWorkspaceSnapshot = null;
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         toast("Profile updated successfully.");
