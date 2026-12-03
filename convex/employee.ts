@@ -733,6 +733,7 @@ export const updateMyProfile = mutation({
     lastName: v.string(),
     dateOfBirth: v.string(),
     emergencyContact: v.union(v.object({ name: v.string(), relationship: v.string(), phone: v.string() }), v.null()),
+    bankDetails: v.optional(v.object({ accountHolder: v.string(), bankName: v.string(), accountNumber: v.string(), ifsc: v.string() })),
   },
   handler: async (ctx, args) => {
     const user = await requireIdentity(ctx);
@@ -755,16 +756,24 @@ export const updateMyProfile = mutation({
         emergencyContact = { name, relationship, phone };
       }
     }
+    let bankDetailsEncrypted: string | undefined;
+    if (args.bankDetails) {
+      const accountHolder = args.bankDetails.accountHolder.trim(), bankName = args.bankDetails.bankName.trim();
+      const accountNumber = args.bankDetails.accountNumber.replace(/\s/g, ""), ifsc = args.bankDetails.ifsc.trim().toUpperCase();
+      if (!accountHolder || !bankName || !/^\d{8,18}$/.test(accountNumber) || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) throw new Error("INVALID_BANK_DETAILS");
+      bankDetailsEncrypted = await encryptEmployeeBankDetails({ accountHolder, bankName, accountNumber, ifsc });
+    }
     const now = Date.now();
     const before = { firstName: employee.firstName, lastName: employee.lastName ?? "", dateOfBirth: employee.dateOfBirth ?? null, emergencyContact: employee.emergencyContact ?? null };
     const after = { firstName, lastName, dateOfBirth: args.dateOfBirth, emergencyContact: emergencyContact ?? null };
     const changedFields = Object.keys(after).filter(key => JSON.stringify(before[key as keyof typeof before]) !== JSON.stringify(after[key as keyof typeof after]));
+    if (bankDetailsEncrypted) changedFields.push("bankDetails");
     if (!changedFields.length) return { saved: true, changed: false };
-    await ctx.db.patch(employee._id, { firstName, lastName: lastName || undefined, dateOfBirth: args.dateOfBirth, emergencyContact, updatedAt: now });
+    await ctx.db.patch(employee._id, { firstName, lastName: lastName || undefined, dateOfBirth: args.dateOfBirth, emergencyContact, ...(bankDetailsEncrypted ? { bankDetailsEncrypted } : {}), updatedAt: now });
     await ctx.db.insert("auditLogs", {
       organizationId: user.organizationId, actorUserId: user._id, action: "employee.profile.updated",
       entityType: "employee", entityId: String(employee._id),
-      metadata: { source: "employee_self_service", changedFields, before, after }, createdAt: now,
+      metadata: { source: "employee_self_service", changedFields, before, after, bankDetailsUpdated: Boolean(bankDetailsEncrypted) }, createdAt: now,
     });
     return { saved: true, changed: true };
   },
