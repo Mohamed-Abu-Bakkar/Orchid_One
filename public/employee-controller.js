@@ -48,71 +48,29 @@
       : estimate.note || "Today's estimate is not available.";
   }
 
-  function renderEmployeeLeaveEntitlements(workspace = window.__orchidWorkspace, expanded = false) {
-    const root = document.getElementById("employeeLeaveEntitlements");
+  function renderEmployeeLeaveEntitlements(workspace = window.__orchidWorkspace) {
+    const root = document.getElementById("statLeaveBreakdown");
     if (!root) return;
     root.replaceChildren();
     const balances = Array.isArray(workspace?.leaveBalances) ? workspace.leaveBalances : [];
-    if (!balances.length) {
-      empty(root, "No leave entitlement has been configured for you yet. Please contact HR.");
-      return;
-    }
     const number = value => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(1)) : 0;
-    const heading = document.createElement("div");
-    heading.className = "flex items-center justify-between gap-3 mb-2";
-    const title = document.createElement("p");
-    title.className = "text-sm font-semibold text-on-surface";
-    title.textContent = "Leave balance";
-    const year = document.createElement("span");
-    year.className = "text-[11px] text-on-surface-variant";
-    year.textContent = String(balances[0]?.periodYear || new Date().getFullYear());
-    heading.append(title, year);
-    root.append(heading);
-
-    const list = document.createElement("div");
-    list.className = "divide-y divide-outline-variant/40";
     balances.forEach(balance => {
       const allocated = Math.max(0, number(balance.allocated));
       const used = Math.max(0, number(balance.used));
       const pending = Math.max(0, number(balance.pending));
       const available = Math.max(0, allocated - used - pending);
-      const row = document.createElement("div");
-      row.className = "flex items-center justify-between gap-3 py-2.5";
-      const copy = document.createElement("div");
-      copy.className = "min-w-0";
-      const name = document.createElement("p");
-      name.className = "text-sm font-medium text-on-surface truncate";
-      name.textContent = balance.leaveTypeName || "Leave";
-      copy.append(name);
-      if (expanded) {
-        const detail = document.createElement("p");
-        detail.className = "text-[11px] text-on-surface-variant mt-0.5";
-        detail.textContent = (balance.entitlementMode === "accrual" ? "Credited " : "Entitled ") +
-          allocated + " · Used " + used + " · Pending " + pending;
-        copy.append(detail);
-      }
-      const value = document.createElement("p");
-      value.className = "text-sm font-semibold text-on-surface tabular-nums shrink-0";
-      value.textContent = available + " <available>";
-      value.replaceChildren(document.createTextNode(String(available) + " days"));
-      row.append(copy, value);
-      list.append(row);
+      const chip = document.createElement("span");
+      chip.className = "inline-flex items-center gap-1 rounded-md bg-surface-container-low px-2 py-1 text-[11px] text-on-surface";
+      const label = document.createElement("span");
+      label.className = "text-on-surface-variant";
+      label.textContent = balance.leaveTypeCode || balance.leaveTypeName || "Leave";
+      const value = document.createElement("span");
+      value.className = "font-semibold tabular-nums";
+      value.textContent = available + "d";
+      chip.title = (balance.leaveTypeName || "Leave") + ": " + available + " days available, " + used + " used, " + pending + " pending";
+      chip.append(label, value);
+      root.append(chip);
     });
-    root.append(list);
-
-    const footer = document.createElement("div");
-    footer.className = "flex items-center justify-between gap-3 pt-2 border-t border-outline-variant/40";
-    const note = document.createElement("p");
-    note.className = "text-[10px] text-on-surface-variant";
-    note.textContent = expanded ? "Available balance excludes used and pending leave." : "Available leave by type";
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "text-xs font-semibold text-primary hover:opacity-80 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
-    toggle.textContent = expanded ? "Less" : "Details";
-    toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.addEventListener("click", () => renderEmployeeLeaveEntitlements(workspace, !expanded));
-    footer.append(note, toggle);
-    root.append(footer);
   }
 
   function renderHomeUpcoming(workspace = window.__orchidWorkspace, expanded = false) {
