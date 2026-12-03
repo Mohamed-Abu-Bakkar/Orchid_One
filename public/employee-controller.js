@@ -48,6 +48,84 @@
       : estimate.note || "Today's estimate is not available.";
   }
 
+  function renderEmployeeLeaveEntitlements(workspace = window.__orchidWorkspace) {
+    const root = document.getElementById("employeeLeaveEntitlements");
+    if (!root) return;
+    root.replaceChildren();
+    const balances = Array.isArray(workspace?.leaveBalances) ? workspace.leaveBalances : [];
+    const year = balances[0]?.periodYear || new Date().getFullYear();
+    const heading = document.createElement("div");
+    heading.className = "mb-3";
+    const title = document.createElement("p");
+    title.className = "text-sm font-semibold text-on-surface";
+    title.textContent = "Your leave entitlement";
+    const subtitle = document.createElement("p");
+    subtitle.className = "text-xs text-on-surface-variant mt-1";
+    subtitle.textContent = "Calendar year " + year + " · updated as leave is approved or accrued";
+    heading.append(title, subtitle);
+    root.append(heading);
+    if (!balances.length) {
+      empty(root, "No leave entitlement has been configured for you yet. Please contact HR.");
+      return;
+    }
+    const number = value => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(1)) : 0;
+    balances.forEach(balance => {
+      const allocated = Math.max(0, number(balance.allocated));
+      const used = Math.max(0, number(balance.used));
+      const pending = Math.max(0, number(balance.pending));
+      const available = Math.max(0, allocated - used - pending);
+      const card = document.createElement("article");
+      card.className = "rounded-xl border border-outline-variant/50 bg-white p-3.5 mb-2.5";
+      const top = document.createElement("div");
+      top.className = "flex items-start justify-between gap-3";
+      const nameWrap = document.createElement("div");
+      const name = document.createElement("p");
+      name.className = "text-sm font-semibold text-on-surface";
+      name.textContent = balance.leaveTypeName || "Leave";
+      const mode = document.createElement("p");
+      mode.className = "text-[11px] text-on-surface-variant mt-0.5";
+      mode.textContent = balance.entitlementMode === "accrual"
+        ? number(balance.monthlyAccrual) + " days credited monthly"
+        : (balance.isPaid === false ? "Unpaid leave" : "Annual allocation");
+      nameWrap.append(name, mode);
+      const availableWrap = document.createElement("div");
+      availableWrap.className = "text-right shrink-0";
+      const amount = document.createElement("p");
+      amount.className = "text-lg font-bold text-primary tabular-nums";
+      amount.textContent = String(available);
+      const availableLabel = document.createElement("p");
+      availableLabel.className = "text-[10px] font-medium uppercase tracking-wide text-on-surface-variant";
+      availableLabel.textContent = "Available days";
+      availableWrap.append(amount, availableLabel);
+      top.append(nameWrap, availableWrap);
+      const metrics = document.createElement("div");
+      metrics.className = "grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-outline-variant/40";
+      [[balance.entitlementMode === "accrual" ? "Credited" : "Entitled", allocated], ["Used", used], ["Pending", pending]].forEach(([label, value]) => {
+        const item = document.createElement("div");
+        const valueNode = document.createElement("p");
+        valueNode.className = "text-sm font-semibold text-on-surface tabular-nums";
+        valueNode.textContent = String(value);
+        const labelNode = document.createElement("p");
+        labelNode.className = "text-[10px] text-on-surface-variant mt-0.5";
+        labelNode.textContent = label;
+        item.append(valueNode, labelNode);
+        metrics.append(item);
+      });
+      const track = document.createElement("div");
+      track.className = "h-1.5 rounded-full bg-surface-container-high overflow-hidden mt-3";
+      const fill = document.createElement("div");
+      fill.className = "h-full rounded-full bg-primary";
+      fill.style.width = (allocated > 0 ? Math.min(100, (used + pending) / allocated * 100) : 0) + "%";
+      track.append(fill);
+      card.append(top, metrics, track);
+      root.append(card);
+    });
+    const note = document.createElement("p");
+    note.className = "text-[10px] leading-4 text-on-surface-variant mt-1";
+    note.textContent = "Available = entitled or credited − used − pending. Pending leave is reserved until a decision is made.";
+    root.append(note);
+  }
+
   function renderHomeUpcoming(workspace = window.__orchidWorkspace, expanded = false) {
     const root = document.getElementById("upcomingList");
     if (!root) return;
@@ -942,8 +1020,9 @@
       text("#statMonthAttendanceSub", summary?.scheduledDays ? (summary.percentage ?? 0) + "% attendance" : "No scheduled shifts this month");
       const balances = workspace.leaveBalances ?? [];
       const availableLeave = balances.reduce((sum, item) => sum + Math.max(0, item.allocated - item.used - item.pending), 0);
-      text("#statLeaveBalance", balances.length ? String(availableLeave) : "—");
-      text("#statLeaveBalanceSub", balances.length ? balances.map(item => item.leaveTypeName).join(", ") : "No leave balance configured");
+      text("#statLeaveBalance", balances.length ? String(Number(availableLeave.toFixed(1))) : "—");
+      text("#statLeaveBalanceSub", balances.length ? "Available across " + balances.length + " leave types" : "No leave balance configured");
+      renderEmployeeLeaveEntitlements(workspace);
       renderTodayWageEstimate(window.__orchidWageEstimate);
       // Employee performance is derived only from recorded attendance days and finalized wages.
       const performance = workspace.performance ?? {};
