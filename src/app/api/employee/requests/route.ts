@@ -12,6 +12,17 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
+    if (body?.type === "leave_cancel") {
+      if (typeof body.requestId !== "string" || (body.reason !== undefined && typeof body.reason !== "string")) {
+        return NextResponse.json({ error: "INVALID_LEAVE_CANCELLATION" }, { status: 400 });
+      }
+      const result = await fetchAuthMutation(api.employee.cancelMyLeaveRequest, {
+        requestId: body.requestId as Id<"leaveRequests">,
+        reason: body.reason,
+      });
+      return NextResponse.json({ type: "leave_cancel", ...result }, { headers: { "Cache-Control": "no-store" } });
+    }
+
     if (body?.type === "leave") {
       const result = await fetchAuthMutation(api.employee.submitMyLeaveRequest, {
         leaveTypeId: body.leaveTypeId,
