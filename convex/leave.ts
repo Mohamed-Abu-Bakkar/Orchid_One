@@ -36,10 +36,21 @@ export const adminWorkspace=query({args:{year:v.number()},handler:async(ctx,{yea
   return [];
 })).map(b=>({...b,employeeName:employeeRows.find(e=>e._id===b.employeeId)?.name??"Unknown",employeeCode:employeeRows.find(e=>e._id===b.employeeId)?.employeeCode??"",leaveTypeName:types.find(t=>t._id===b.leaveTypeId)?.name??"Unknown"})));
  const reviewerIds=[...new Set(requests.flatMap(r=>[r.supervisorReviewedBy,r.reviewedBy].filter(Boolean).map(String)))];
- const reviewerUsers=await Promise.all(reviewerIds.map(id=>ctx.db.get(id as Id<"users">)));
  const reviewerNames=new Map<string,string>();
- for(const reviewer of reviewerUsers){if(!reviewer)continue;const linkedEmployee=reviewer.employeeId?employeeRows.find(e=>e._id===reviewer.employeeId):undefined;reviewerNames.set(String(reviewer._id),reviewer.fullName?.trim()||linkedEmployee?.name||reviewer.email||"Reviewer");}
- const requestRows=requests.map(r=>({ ...r,employeeName:employeeRows.find(e=>e._id===r.employeeId)?.name??"Unknown",employeeCode:employeeRows.find(e=>e._id===r.employeeId)?.employeeCode??"",locationId:employeeRows.find(e=>e._id===r.employeeId)?.locationId,leaveTypeName:types.find(t=>t._id===r.leaveTypeId)?.name??"Unknown",supervisorReviewerName:r.supervisorReviewedBy?reviewerNames.get(String(r.supervisorReviewedBy))??"Supervisor":undefined,finalReviewerName:r.reviewedBy?reviewerNames.get(String(r.reviewedBy))??"Administrator":undefined}));
+ await Promise.all(reviewerIds.map(async id=>{
+  const userRecord=await ctx.db.get(id as Id<"users">);
+  if(userRecord){
+   const linkedEmployee=userRecord.employeeId?await ctx.db.get(userRecord.employeeId):null;
+   const employeeName=linkedEmployee?[linkedEmployee.firstName,linkedEmployee.lastName].filter(Boolean).join(" ").trim():"";
+   const displayName=userRecord.fullName?.trim()||employeeName||userRecord.email?.trim();
+   if(displayName)reviewerNames.set(id,displayName);
+   return;
+  }
+  // Older leave records may contain an employee ID instead of a user ID.
+  const employeeRecord=await ctx.db.get(id as Id<"employees">);
+  if(employeeRecord){const displayName=[employeeRecord.firstName,employeeRecord.lastName].filter(Boolean).join(" ").trim();if(displayName)reviewerNames.set(id,displayName);}
+ }));
+ const requestRows=requests.map(r=>({ ...r,employeeName:employeeRows.find(e=>e._id===r.employeeId)?.name??"Unknown",employeeCode:employeeRows.find(e=>e._id===r.employeeId)?.employeeCode??"",locationId:employeeRows.find(e=>e._id===r.employeeId)?.locationId,leaveTypeName:types.find(t=>t._id===r.leaveTypeId)?.name??"Unknown",supervisorReviewerName:r.supervisorReviewedBy?reviewerNames.get(String(r.supervisorReviewedBy))??"Supervisor (name unavailable)":undefined,finalReviewerName:r.reviewedBy?reviewerNames.get(String(r.reviewedBy))??"Administrator (name unavailable)":undefined}));
  const yearStart=String(year)+"-01-01",yearEnd=String(year)+"-12-31";
  const visibleHolidays=holidays.filter(h=>h.date<=yearEnd&&(h.toDate??h.date)>=yearStart);
  return {employees:employeeRows,leaveTypes:types,balances:balanceRows,defaults:defaults??[],requests:requestRows,holidays:visibleHolidays,locations,calendars};
