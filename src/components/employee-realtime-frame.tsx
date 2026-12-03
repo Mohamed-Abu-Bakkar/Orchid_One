@@ -48,6 +48,7 @@ export function EmployeeRealtimeFrame() {
           emergencyContact: message.emergencyContact && typeof message.emergencyContact === "object"
             ? { name: String(message.emergencyContact.name ?? ""), relationship: String(message.emergencyContact.relationship ?? ""), phone: String(message.emergencyContact.phone ?? "") }
             : null,
+          ...(message.bankDetails && typeof message.bankDetails === "object" ? { bankDetails: { accountHolder: String(message.bankDetails.accountHolder ?? ""), bankName: String(message.bankDetails.bankName ?? ""), accountNumber: String(message.bankDetails.accountNumber ?? ""), ifsc: String(message.bankDetails.ifsc ?? "") } } : {}),
         }).then(
           () => frameRef.current?.contentWindow?.postMessage({ type: "ORCHID_PROFILE_UPDATE_RESULT", success: true }, window.location.origin),
           (error: unknown) => frameRef.current?.contentWindow?.postMessage({ type: "ORCHID_PROFILE_UPDATE_RESULT", success: false, error: error instanceof Error ? error.message : "Unable to update your profile." }, window.location.origin)
