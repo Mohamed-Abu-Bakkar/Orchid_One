@@ -88,7 +88,7 @@
     const tomorrow = addDays(today, 1);
     const rangeEnd = addDays(today, 29);
     const items = (Array.isArray(workspace?.upcoming) ? workspace.upcoming : [])
-      .filter(item => /^\\d{4}-\\d{2}-\\d{2}$/.test(item.date || "") &&
+      .filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.date || "") &&
         item.date >= today && item.date <= rangeEnd)
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.title).localeCompare(String(b.title)));
     if (!items.length) {
@@ -96,7 +96,7 @@
       return;
     }
 
-    const visibleItems = expanded ? items : items.slice(0, 3);
+    const visibleItems = expanded ? items : items.slice(0, 5);
     visibleItems.forEach((item, index) => {
       const date = new Date(item.date + "T00:00:00Z");
       const dayNumber = new Intl.DateTimeFormat("en-IN", { day: "2-digit", timeZone: "UTC" }).format(date);
@@ -140,12 +140,12 @@
       }
     });
 
-    if (items.length > 3) {
+    if (items.length > 5) {
       const footer = document.createElement("div");
       footer.className = "flex items-center justify-between gap-3 px-4 py-3 border-t border-outline-variant/30";
       const count = document.createElement("span");
       count.className = "text-label-sm text-on-surface-variant";
-      count.textContent = expanded ? "Showing all " + items.length + " events" : "Showing 3 of " + items.length + " events";
+      count.textContent = expanded ? "Showing all " + items.length + " events" : "Showing 5 of " + items.length + " events";
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "text-label-sm font-semibold text-primary hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded";
@@ -1011,20 +1011,6 @@
       window.setPerformanceRange = range => { if (range==="weekly"||range==="monthly") { performanceRange=range; renderPerformanceTrend(); } };
       renderPerformanceTrend();
       void loadDailyEmployeeFeedback();
-      const upcomingList = document.getElementById("upcomingList");
-      if (upcomingList) {
-        upcomingList.replaceChildren(); const upcoming = workspace.upcoming ?? [];
-        if (!upcoming.length) empty(upcomingList, "No upcoming holidays, birthdays or shift changes.");
-        upcoming.forEach((item, index) => {
-          if (index) { const divider = document.createElement("div"); divider.className = "h-px bg-outline-variant/30 mx-4"; upcomingList.append(divider); }
-          const row = document.createElement("div"); row.className = "flex items-center justify-between gap-3 px-4 py-3";
-          const copy = document.createElement("div"); copy.className = "flex flex-col flex-1 min-w-0";
-          const title = document.createElement("p"); title.className = "text-body-md font-body-md font-medium text-on-surface"; title.textContent = item.title;
-          const detail = document.createElement("p"); detail.className = "text-label-sm font-label-sm text-on-surface-variant mt-0.5"; detail.textContent = item.subtitle; copy.append(title, detail);
-          const date = document.createElement("span"); date.className = "flex-shrink-0 px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant text-[10px] font-medium tracking-wide"; date.textContent = fmtDate(item.date);
-          row.append(copy, date); upcomingList.append(row);
-        });
-      }
       const leaveRequests = workspace.leaveRequests ?? [];
       const reqContent = document.getElementById("reqContent");
       if (reqContent) {
