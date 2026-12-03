@@ -21,8 +21,10 @@ export const listPeriods = query({
       const wageRecords = await ctx.db.query("wageRecords")
         .withIndex("by_period", q => q.eq("wagePeriodId", period._id))
         .collect();
+      const submitter = period.submittedBy ? await ctx.db.get(period.submittedBy) : null;
       return {
         ...period,
+        submittedByName: submitter?.fullName ?? submitter?.email ?? null,
         canDelete: canDeletePayrollPeriod(user.role, user.isPrimarySuperadmin === true, period.status, wageRecords.map(record => record.status)),
         records: await Promise.all(wageRecords.map(async record => {
           const employee = await ctx.db.get(record.employeeId);
@@ -278,7 +280,7 @@ export const addDraftAdjustment = mutation({
 
 export const submitPeriodForApproval = mutation({
  args:{periodId:v.id("wagePeriods")},
- handler:async(ctx,{periodId})=>{const actor=await requireIdentity(ctx);if(actor.role!=="supervisor")throw new Error("SUPERVISOR_SUBMISSION_REQUIRED");const period=await ctx.db.get(periodId);if(!period||period.organizationId!==actor.organizationId)throw new Error("PAYROLL_PERIOD_NOT_FOUND");if(period.status!=="draft")throw new Error("PAYROLL_PERIOD_NOT_DRAFT");const records=await ctx.db.query("wageRecords").withIndex("by_period",q=>q.eq("wagePeriodId",period._id)).collect();if(!records.length)throw new Error("PAYROLL_HAS_NO_RECORDS");const now=Date.now();for(const record of records)await ctx.db.patch(record._id,{status:"pending_approval"});await ctx.db.patch(period._id,{status:"pending_approval"});await ctx.db.insert("auditLogs",{organizationId:actor.organizationId,actorUserId:actor._id,action:"payroll.period_submitted_for_approval",entityType:"wagePeriod",entityId:String(period._id),metadata:{employeeCount:records.length,totalNetPaise:period.totalNetPaise??0},createdAt:now});return {submitted:records.length};}
+ handler:async(ctx,{periodId})=>{const actor=await requireIdentity(ctx);if(actor.role!=="supervisor")throw new Error("SUPERVISOR_SUBMISSION_REQUIRED");const period=await ctx.db.get(periodId);if(!period||period.organizationId!==actor.organizationId)throw new Error("PAYROLL_PERIOD_NOT_FOUND");if(period.status!=="draft")throw new Error("PAYROLL_PERIOD_NOT_DRAFT");const records=await ctx.db.query("wageRecords").withIndex("by_period",q=>q.eq("wagePeriodId",period._id)).collect();if(!records.length)throw new Error("PAYROLL_HAS_NO_RECORDS");const now=Date.now();for(const record of records)await ctx.db.patch(record._id,{status:"pending_approval"});await ctx.db.patch(period._id,{status:"pending_approval",submittedBy:actor._id,submittedAt:now});await ctx.db.insert("auditLogs",{organizationId:actor.organizationId,actorUserId:actor._id,action:"payroll.period_submitted_for_approval",entityType:"wagePeriod",entityId:String(period._id),metadata:{employeeCount:records.length,totalNetPaise:period.totalNetPaise??0},createdAt:now});return {submitted:records.length};}
 });
 export const approvePeriod = mutation({
   args: { periodId: v.id("wagePeriods") },
