@@ -34,7 +34,11 @@ export const adminWorkspace=query({args:{year:v.number()},handler:async(ctx,{yea
   if(t.monthlyAccrual!==undefined){const prior=priorBalances.find(b=>b.employeeId===e._id&&b.leaveTypeId===t._id);return [{_id:`monthly-${e._id}-${t._id}-${year}`,organizationId:user.organizationId,employeeId:e._id,leaveTypeId:t._id,periodYear:year,allocated:prior?Math.max(0,prior.allocated-prior.used-prior.pending):0,used:0,pending:0,isOverride:false}];}
   return [];
 })).map(b=>({...b,employeeName:employeeRows.find(e=>e._id===b.employeeId)?.name??"Unknown",employeeCode:employeeRows.find(e=>e._id===b.employeeId)?.employeeCode??"",leaveTypeName:types.find(t=>t._id===b.leaveTypeId)?.name??"Unknown"})));
- const requestRows=await Promise.all(requests.map(async r=>({ ...r,employeeName:employeeRows.find(e=>e._id===r.employeeId)?.name??"Unknown",employeeCode:employeeRows.find(e=>e._id===r.employeeId)?.employeeCode??"",locationId:employeeRows.find(e=>e._id===r.employeeId)?.locationId,leaveTypeName:types.find(t=>t._id===r.leaveTypeId)?.name??"Unknown"})));
+ const reviewerIds=[...new Set(requests.flatMap(r=>[r.supervisorReviewedBy,r.reviewedBy].filter(Boolean).map(String)))];
+ const reviewerUsers=await Promise.all(reviewerIds.map(id=>ctx.db.get(id as any)));
+ const reviewerNames=new Map<string,string>();
+ for(const reviewer of reviewerUsers){if(!reviewer)continue;const linkedEmployee=reviewer.employeeId?employeeRows.find(e=>e._id===reviewer.employeeId):undefined;reviewerNames.set(String(reviewer._id),reviewer.fullName?.trim()||linkedEmployee?.name||reviewer.email||"Reviewer");}
+ const requestRows=requests.map(r=>({ ...r,employeeName:employeeRows.find(e=>e._id===r.employeeId)?.name??"Unknown",employeeCode:employeeRows.find(e=>e._id===r.employeeId)?.employeeCode??"",locationId:employeeRows.find(e=>e._id===r.employeeId)?.locationId,leaveTypeName:types.find(t=>t._id===r.leaveTypeId)?.name??"Unknown",supervisorReviewerName:r.supervisorReviewedBy?reviewerNames.get(String(r.supervisorReviewedBy))??"Supervisor":undefined,finalReviewerName:r.reviewedBy?reviewerNames.get(String(r.reviewedBy))??"Administrator":undefined}));
  const yearStart=String(year)+"-01-01",yearEnd=String(year)+"-12-31";
  const visibleHolidays=holidays.filter(h=>h.date<=yearEnd&&(h.toDate??h.date)>=yearStart);
  return {employees:employeeRows,leaveTypes:types,balances:balanceRows,defaults:defaults??[],requests:requestRows,holidays:visibleHolidays,locations,calendars};
