@@ -1118,6 +1118,15 @@ Submit Request
 <label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">Relationship<input id="profileEmergencyRelationship" maxlength="50" placeholder="e.g. Parent, spouse, sibling" class="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-body-md text-on-surface"></label>
 <label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">Emergency phone<input id="profileEmergencyPhone" type="tel" maxlength="20" class="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-body-md text-on-surface"></label>
 </div>
+<div class="rounded-lg border border-outline-variant/50 p-3 flex flex-col gap-3">
+<div><p class="text-label-sm font-semibold text-on-surface">Bank details</p><p id="profileBankStatus" class="text-xs text-on-surface-variant mt-1">No bank details saved. Add details for payroll.</p></div>
+<p class="text-xs text-on-surface-variant">Details are encrypted. Enter new details to replace saved details; leave all fields blank to keep them unchanged.</p>
+<label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">Account holder name<input id="profileBankAccountHolder" maxlength="120" autocomplete="name" class="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-body-md text-on-surface"></label>
+<label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">Bank name<input id="profileBankName" maxlength="120" class="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-body-md text-on-surface"></label>
+<label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">Account number<input id="profileBankAccountNumber" type="password" inputmode="numeric" autocomplete="off" maxlength="18" class="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-body-md text-on-surface"></label>
+<label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">Confirm account number<input id="profileBankAccountNumberConfirm" type="password" inputmode="numeric" autocomplete="off" maxlength="18" class="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-body-md text-on-surface"></label>
+<label class="flex flex-col gap-1 text-label-sm text-on-surface-variant">IFSC code<input id="profileBankIfsc" maxlength="11" autocomplete="off" class="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-body-md text-on-surface uppercase"></label>
+</div>
 <div class="rounded-lg bg-surface-container-low p-3"><p class="text-label-sm font-semibold text-on-surface">Employment details · Managed by HR</p><div class="grid grid-cols-2 gap-3 mt-2 text-label-sm">
 <div><span class="text-on-surface-variant">Employee ID</span><p id="profileEmployeeCode" class="font-semibold text-on-surface mt-0.5">—</p></div>
 <div><span class="text-on-surface-variant">Designation</span><p id="profileDesignation" class="font-semibold text-on-surface mt-0.5">—</p></div>
@@ -1127,7 +1136,7 @@ Submit Request
 <p id="employeeProfileMessage" class="text-label-sm text-on-surface-variant" role="status" aria-live="polite"></p>
 <button id="employeeProfileSave" type="submit" class="w-full rounded-lg bg-primary text-white font-semibold py-3 disabled:opacity-50">Save changes</button>
 </form></section>
-<p class="text-xs leading-5 text-on-surface-variant">Changes to your name, date of birth and emergency contact are recorded in the employee profile audit history. Employment and payroll information cannot be changed here.</p>
+<p class="text-xs leading-5 text-on-surface-variant">Changes to your name, date of birth, emergency contact and bank details are recorded in the employee profile audit history. Employment details remain managed by HR.</p>
 </div></div></div>
 <!-- Policies Screen -->
 <div class="fixed inset-x-0 top-0 bottom-0 z-[90] bg-surface hidden pb-[calc(5.5rem+env(safe-area-inset-bottom))]" id="polScreen">
