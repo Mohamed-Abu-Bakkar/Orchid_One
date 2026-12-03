@@ -48,7 +48,7 @@
       : estimate.note || "Today's estimate is not available.";
   }
 
-  function renderHomeUpcoming(workspace = window.__orchidWorkspace) {
+  function renderHomeUpcoming(workspace = window.__orchidWorkspace, expanded = false) {
     const root = document.getElementById("upcomingList");
     if (!root) return;
     root.replaceChildren();
@@ -60,42 +60,76 @@
       return date.toISOString().slice(0, 10);
     };
     const today = dateKey(new Date());
+    const tomorrow = addDays(today, 1);
     const rangeEnd = addDays(today, 29);
-    const dateLabel = (value) => value === today ? "Today" :
-      value === addDays(today, 1) ? "Tomorrow" :
-      new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short" }).format(new Date(value + "T00:00:00Z"));
     const items = (Array.isArray(workspace?.upcoming) ? workspace.upcoming : [])
-      .filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.date || "") &&
+      .filter(item => /^\\d{4}-\\d{2}-\\d{2}$/.test(item.date || "") &&
         item.date >= today && item.date <= rangeEnd)
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.title).localeCompare(String(b.title)));
     if (!items.length) {
       empty(root, "No holidays, birthdays or scheduled events in the next 30 days.");
       return;
     }
-    items.forEach((item, index) => {
-      if (index) {
-        const divider = document.createElement("div");
-        divider.className = "h-px bg-outline-variant/30 mx-4";
-        root.append(divider);
-      }
+
+    const visibleItems = expanded ? items : items.slice(0, 3);
+    visibleItems.forEach((item, index) => {
+      const date = new Date(item.date + "T00:00:00Z");
+      const dayNumber = new Intl.DateTimeFormat("en-IN", { day: "2-digit", timeZone: "UTC" }).format(date);
+      const month = new Intl.DateTimeFormat("en-IN", { month: "short", timeZone: "UTC" }).format(date);
+      const daysAway = Math.round((Date.parse(item.date + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400000);
+      const relativeDate = item.date === today ? "Today" :
+        item.date === tomorrow ? "Tomorrow" : "In " + daysAway + (daysAway === 1 ? " day" : " days");
+
       const row = document.createElement("div");
-      row.className = "flex items-center justify-between gap-3 px-4 py-3";
+      row.className = "flex items-center gap-3 px-4 py-3.5";
+      const dateTile = document.createElement("div");
+      dateTile.className = "w-12 h-12 flex-shrink-0 rounded-xl bg-surface-container-low flex flex-col items-center justify-center";
+      const monthLabel = document.createElement("span");
+      monthLabel.className = "text-[9px] leading-3 font-semibold uppercase tracking-wider text-on-surface-variant";
+      monthLabel.textContent = month;
+      const dayLabel = document.createElement("span");
+      dayLabel.className = "text-lg leading-5 font-semibold text-primary";
+      dayLabel.textContent = dayNumber;
+      dateTile.append(monthLabel, dayLabel);
+
       const copy = document.createElement("div");
       copy.className = "flex flex-col flex-1 min-w-0";
       const title = document.createElement("p");
-      title.className = "text-body-md font-body-md font-medium text-on-surface";
+      title.className = "text-body-md font-body-md font-semibold text-on-surface truncate";
       title.textContent = item.title || "Upcoming event";
       const subtitle = document.createElement("p");
-      subtitle.className = "text-label-sm font-label-sm text-on-surface-variant mt-0.5";
+      subtitle.className = "text-label-sm font-label-sm text-on-surface-variant mt-0.5 truncate";
       subtitle.textContent = item.subtitle || "Upcoming event";
-      copy.append(title, subtitle);
-      const date = document.createElement("span");
-      date.className = "flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium tracking-wide " +
-        (item.type === "birthday" ? "bg-secondary-fixed text-on-secondary-fixed" : "bg-surface-container-highest text-on-surface-variant");
-      date.textContent = dateLabel(item.date);
-      row.append(copy, date);
+      const relative = document.createElement("p");
+      relative.className = "text-[11px] font-medium mt-1 " +
+        (daysAway === 0 ? "text-primary" : "text-on-surface-variant");
+      relative.textContent = relativeDate;
+      copy.append(title, subtitle, relative);
+      row.append(dateTile, copy);
       root.append(row);
+
+      if (index < visibleItems.length - 1) {
+        const divider = document.createElement("div");
+        divider.className = "h-px bg-outline-variant/30 ml-[4.25rem] mr-4";
+        root.append(divider);
+      }
     });
+
+    if (items.length > 3) {
+      const footer = document.createElement("div");
+      footer.className = "flex items-center justify-between gap-3 px-4 py-3 border-t border-outline-variant/30";
+      const count = document.createElement("span");
+      count.className = "text-label-sm text-on-surface-variant";
+      count.textContent = expanded ? "Showing all " + items.length + " events" : "Showing 3 of " + items.length + " events";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "text-label-sm font-semibold text-primary hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded";
+      toggle.textContent = expanded ? "Show less" : "View all";
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.addEventListener("click", () => renderHomeUpcoming(workspace, !expanded));
+      footer.append(count, toggle);
+      root.append(footer);
+    }
   }
 
   function renderMySchedule() {
