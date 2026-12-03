@@ -15,7 +15,9 @@ export function EmployeeOnboarding() {
   const updateRecommendation = useMutation(api.employee.updateOnboardingRecommendation);
   const submitRecommendation = useMutation(api.employee.submitOnboardingRecommendation);
   const reviewRecommendation = useMutation(api.employee.reviewOnboardingRecommendation);
-  const [draftId,setDraftId]=useState<any>(null);\n  const [expandedRecommendation,setExpandedRecommendation]=useState<string|null>(null);\n  const [reviewingRecommendation,setReviewingRecommendation]=useState<string|null>(null);
+  const [draftId,setDraftId]=useState<any>(null);
+  const [expandedRecommendation,setExpandedRecommendation]=useState<string|null>(null);
+  const [reviewingRecommendation,setReviewingRecommendation]=useState<string|null>(null);
   const createDepartment = useMutation(api.employee.createDepartmentForAdmin);
   const createLocationDraft = useMutation(api.employee.createLocationDraftForAdmin);
   const [firstName,setFirstName]=useState("");
