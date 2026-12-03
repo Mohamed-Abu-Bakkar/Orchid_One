@@ -249,6 +249,41 @@ export const submitMyLeaveRequest = mutation({
   },
 });
 
+export const cancelMyLeaveRequest = mutation({
+  args: { requestId: v.id("leaveRequests"), reason: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const user = await requireIdentity(ctx);
+    if (user.role !== "employee" || !user.employeeId) throw new Error("EMPLOYEE_ACCESS_REQUIRED");
+    const employee = await ctx.db.get(user.employeeId);
+    if (!employee || employee.organizationId !== user.organizationId || employee.status !== "active") throw new Error("EMPLOYEE_ACCESS_REQUIRED");
+    const request = await ctx.db.get(args.requestId);
+    if (!request || request.organizationId !== user.organizationId || request.employeeId !== employee._id) throw new Error("LEAVE_REQUEST_NOT_FOUND");
+    if (request.status !== "pending") throw new Error("LEAVE_REQUEST_NOT_CANCELLABLE");
+    const reason = args.reason?.trim();
+    if (reason && reason.length > 500) throw new Error("INVALID_CANCELLATION_REASON");
+    const year = Number(request.fromDate.slice(0, 4));
+    if (Number(request.toDate.slice(0, 4)) !== year) throw new Error("CROSS_YEAR_LEAVE_REQUIRES_SPLIT_REQUEST");
+    const balances = await ctx.db.query("leaveBalances").withIndex("by_employee_year", q => q.eq("employeeId", employee._id).eq("periodYear", year)).collect();
+    const balance = balances.find(item => item.leaveTypeId === request.leaveTypeId);
+    if (!balance || balance.pending < request.requestedDays) throw new Error("LEAVE_PENDING_BALANCE_MISMATCH");
+    const now = Date.now();
+    await ctx.db.patch(balance._id, { pending: balance.pending - request.requestedDays });
+    await ctx.db.patch(request._id, { status: "cancelled" });
+    const leaveType = await ctx.db.get(request.leaveTypeId);
+    await notifyOrganizationAdmins(ctx, user.organizationId, "Leave request cancelled", `${employee.firstName} ${employee.lastName ?? ""} · ${leaveType?.name ?? "Leave"} · ${request.fromDate} to ${request.toDate}`.trim(), "leave");
+    await ctx.db.insert("auditLogs", {
+      organizationId: user.organizationId,
+      actorUserId: user._id,
+      action: "leave.request.cancelled",
+      entityType: "leaveRequest",
+      entityId: String(request._id),
+      metadata: { requestedDays: request.requestedDays, reason: reason ?? "", fromDate: request.fromDate, toDate: request.toDate },
+      createdAt: now,
+    });
+    return { status: "cancelled" as const, releasedDays: request.requestedDays };
+  },
+});
+
 export const submitMyOvertimeRequest = mutation({
   args: { workDate: v.string(), requestedMinutes: v.number(), reason: v.string() },
   handler: async () => {
