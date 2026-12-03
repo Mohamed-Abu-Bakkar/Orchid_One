@@ -1048,6 +1048,36 @@
           badge.className = "flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold " + (request.status === "approved" ? "bg-[#e6f4ea] text-[#1E8E4E]" : request.status === "rejected" ? "bg-[#fde8e8] text-[#B3261E]" : "bg-secondary-fixed text-secondary");
           badge.textContent = request.status;
           card.append(copy, badge);
+          if (request.status === "pending") {
+            const cancelButton = document.createElement("button");
+            cancelButton.type = "button";
+            cancelButton.className = "btn btn-secondary btn-sm flex-shrink-0";
+            cancelButton.textContent = "Cancel request";
+            cancelButton.setAttribute("aria-label", "Cancel pending " + leaveType + " request");
+            cancelButton.addEventListener("click", async () => {
+              if (!window.confirm("Cancel this pending leave request? Its reserved leave balance will be released.")) return;
+              const reason = window.prompt("Cancellation reason (optional):", "");
+              if (reason === null) return;
+              cancelButton.disabled = true;
+              cancelButton.textContent = "Cancelling…";
+              try {
+                const response = await fetch("/api/employee/requests", {
+                  method: "POST",
+                  credentials: "same-origin",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ type: "leave_cancel", requestId: request._id, reason }),
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(result.error || "LEAVE_CANCELLATION_FAILED");
+                window.location.reload();
+              } catch (error) {
+                window.alert(error instanceof Error ? error.message.replaceAll("_", " ") : "Unable to cancel this request. Please refresh and try again.");
+                cancelButton.disabled = false;
+                cancelButton.textContent = "Cancel request";
+              }
+            });
+            card.append(cancelButton);
+          }
           reqContent.append(card);
         });
       }
