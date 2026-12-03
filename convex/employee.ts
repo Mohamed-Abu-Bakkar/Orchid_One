@@ -120,7 +120,7 @@ export const myWorkspace = query({
         effectiveLeaveBalances.push({ _id: `default-${entitlement._id}` as any, organizationId: user.organizationId, employeeId: employee._id, leaveTypeId: entitlement.leaveTypeId, periodYear: Number(today.slice(0, 4)), allocated: entitlement.allocated, used: 0, pending: 0, isOverride: false } as any);
       }
     }
-    const leaveBalancesWithTypes = await Promise.all(effectiveLeaveBalances.map(async balance => ({ ...balance, leaveTypeName: (await ctx.db.get(balance.leaveTypeId))?.name ?? "Leave" })));
+    const leaveBalancesWithTypes = await Promise.all(effectiveLeaveBalances.map(async balance => { const type = leaveTypes.find(item => item._id === balance.leaveTypeId); return { ...balance, periodYear: currentLeaveYear, leaveTypeName: type?.name ?? "Leave", leaveTypeCode: type?.code ?? "", isPaid: type?.isPaid ?? true, monthlyAccrual: type?.monthlyAccrual ?? null, monthlyAccrualStartMonth: type?.monthlyAccrualStartMonth ?? null, entitlementMode: type?.monthlyAccrual !== undefined ? "accrual" : "annual_allocation" }; }));
     const leaveRequestsWithTypes = await Promise.all(leaveRequests.map(async request => ({ ...request, leaveTypeName: (await ctx.db.get(request.leaveTypeId))?.name ?? "Leave" })));
     const weeklyWage = visibleWageRecords.map((record, index) => ({ ...record, period: wagePeriods[index] }))
       .find(record => record.period?.periodType === "weekly" && (record.status === "approved" || record.status === "locked") && record.period.fromDate <= weekEnd && record.period.toDate >= weekStart) ?? null;
