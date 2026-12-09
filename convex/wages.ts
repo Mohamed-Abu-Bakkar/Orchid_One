@@ -242,7 +242,7 @@ export const hourlyAdminData = query({
         if (priorShift && priorShift.organizationId === user.organizationId && priorShift.isActive &&
             priorShift.startMinute > priorShift.endMinute) {
           const priorShiftEnd = dateStartUtc(priorDate, org.timezone) + (priorShift.endMinute * 60000) + 86400000;
-          if (event.receivedAt <= priorShiftEnd + 12 * 60 * 60000) workDate = priorDate;
+          if (local.minute < priorShift.endMinute || ((event.eventType === "check_out" || event.eventType === "break_end") && event.receivedAt <= priorShiftEnd + 12 * 60 * 60000)) workDate = priorDate;
         }
       }
       if (workDate < args.fromDate || workDate > args.toDate) continue;
