@@ -846,11 +846,14 @@
 
 
       const attendance = workspace.attendance ?? [];
-      const latest = attendance[0];
-      const acceptedEvents = attendance.filter(event => event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved");
-      const pendingReview = latest?.reviewStatus === "pending";
-      const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-      const todayEvents = acceptedEvents.filter(event => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(event.receivedAt || event.clientTimestamp)) === todayKey).sort((x, y) => x.receivedAt - y.receivedAt);
+      const timeZone = workspace.timeZone || "Asia/Kolkata";
+      const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+      const todayRawEvents = attendance.filter(event => {
+        const timestamp = event.receivedAt || event.clientTimestamp;
+        return timestamp ? new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(timestamp)) === todayKey : event.workDate === todayKey;
+      });
+      const pendingReview = todayRawEvents.some(event => event.reviewStatus === "pending");
+      const todayEvents = todayRawEvents.filter(event => event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved").sort((x, y) => (x.receivedAt || x.clientTimestamp) - (y.receivedAt || y.clientTimestamp));
       const latestToday = todayEvents[todayEvents.length - 1];
       const formatAttendanceDate = value => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "2-digit", month: "short", year: "numeric" }).format(value);
       const formatPunchTime = value => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
@@ -883,6 +886,15 @@
       }
 
       const checkedIn = !!latestToday && latestToday.eventType !== "check_out";
+      const onBreak = checkedIn && latestToday?.eventType === "break_start";
+      const canCheckIn = !checkedIn && !pendingReview;
+      const canCheckOut = checkedIn && !onBreak && !pendingReview;
+      [["heroCheckInBtn", "heroCheckOutBtn"], ["attCheckInBtn", "attCheckOutBtn"]].forEach(([checkInId, checkOutId]) => {
+        const checkInButton = document.getElementById(checkInId);
+        const checkOutButton = document.getElementById(checkOutId);
+        if (checkInButton) { checkInButton.disabled = !canCheckIn; checkInButton.textContent = pendingReview ? "Awaiting Review" : "Check In"; }
+        if (checkOutButton) { checkOutButton.disabled = !canCheckOut; checkOutButton.textContent = pendingReview ? "Awaiting Review" : "Check Out"; }
+      });
       const formatElapsed = milliseconds => { const seconds = Math.max(0, Math.floor(milliseconds / 1000)); return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":"); };
       const calculateTodayMilliseconds = () => {
         let openWork = null, total = 0;
@@ -897,12 +909,10 @@
       const updateAttendanceTimer = () => { const display = formatElapsed(calculateTodayMilliseconds()); text("#statTodayHrs", display); text("#ringTime", display); };
       if (window.__orchidAttendanceTimer) clearInterval(window.__orchidAttendanceTimer);
       updateAttendanceTimer(); window.__orchidAttendanceTimer = setInterval(updateAttendanceTimer, 1000);
-      text("#heroStateLabel", pendingReview ? "Attendance awaiting review" : checkedIn ? (latestToday.eventType === "break_start" ? "You are on break" : "Checked in · working") : "You are not checked in yet");
-      text("#heroStateSub", pendingReview ? "Your outside-geofence attempt does not count until approved." : checkedIn ? "Working time excludes recorded breaks." : "No active attendance session");
-      text("#heroBtn", pendingReview ? "Awaiting Review" : checkedIn ? "Check Out" : "Check In");
-      text("#attCheckBtn", pendingReview ? "Awaiting Review" : checkedIn ? "Check Out" : "Check In");
-      [document.getElementById("heroBtn"), document.getElementById("attCheckBtn")].forEach(button => { if (button) button.disabled = pendingReview; });
-      text("#ringSub", checkedIn ? "Working time" : "Today"); text("#statTodaySub", checkedIn ? "Currently working" : "Recorded today");
+      text("#heroStateLabel", pendingReview ? "Attendance awaiting review" : onBreak ? "You are on break" : checkedIn ? "Checked in · working" : "You are not checked in yet");
+      text("#heroStateSub", pendingReview ? "Your attendance punch is pending supervisor or admin review." : onBreak ? "End your break when you are ready to resume work." : checkedIn ? "Working time excludes recorded breaks." : "Check in to start your attendance session.");
+      text("#ringSub", onBreak ? "On break" : checkedIn ? "Working time" : "Not checked in");
+      text("#statTodaySub", onBreak ? "Currently on break" : checkedIn ? "Currently working" : "Recorded today");
       const ring = document.getElementById("heroRing"); if (ring) ring.classList.toggle("done", checkedIn);
       const shift = workspace.shift, shiftLabel = document.getElementById("employeeShiftLabel");
       const breakPanel = document.getElementById("homeBreakPanel");
