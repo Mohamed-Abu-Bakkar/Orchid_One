@@ -10,6 +10,16 @@ function overlapMs(interval: Interval, start: number, end: number): number {
   return Math.max(0, Math.min(interval.end, end) - Math.max(interval.start, start));
 }
 
+/** Builds a same-day or overnight shift window from a local work date and shift minute offsets. */
+export function getShiftWindow(workDateStartUtc: number, startMinute: number, endMinute: number) {
+  if (!Number.isSafeInteger(startMinute) || !Number.isSafeInteger(endMinute) ||
+      startMinute < 0 || startMinute >= 1440 || endMinute < 0 || endMinute >= 1440 ||
+      startMinute === endMinute) throw new Error("INVALID_SHIFT_WINDOW");
+  const startAt = workDateStartUtc + startMinute * 60000;
+  const endAt = workDateStartUtc + endMinute * 60000 + (endMinute < startMinute ? 86400000 : 0);
+  return { startAt, endAt, isOvernight: endMinute < startMinute };
+}
+
 /** Splits verified net work into regular time inside the scheduled shift and overtime outside it. */
 export function calculateShiftWorkBuckets(
   events: TimedAttendanceEvent[],
