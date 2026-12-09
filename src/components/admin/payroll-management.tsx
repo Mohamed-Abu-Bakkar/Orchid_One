@@ -84,7 +84,8 @@ function PayrollTimeBreakdown({record}:{record:any}){
   }
   const regularLineMinutes=regularLines.reduce((sum,line)=>sum+line.minutes,0);
   const regularMinutes=regularLineMinutes>0?regularLineMinutes:(typeof snapshot.regularMinutes==="number"?snapshot.regularMinutes:0);
-  const overtimeLineMinutes=overtimeLines.reduce((sum,line)=>sum+line.minutes,0);\n  const overtimeMinutes=overtimeLineMinutes>0?overtimeLineMinutes:(typeof snapshot.overtimeMinutes==="number"?snapshot.overtimeMinutes:0);
+  const overtimeLineMinutes=overtimeLines.reduce((sum,line)=>sum+line.minutes,0);
+  const overtimeMinutes=overtimeLineMinutes>0?overtimeLineMinutes:(typeof snapshot.overtimeMinutes==="number"?snapshot.overtimeMinutes:0);
   const breakMinutes=typeof snapshot.breakMinutes==="number"?snapshot.breakMinutes:undefined;
   return <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"6px 18px",padding:"8px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
    <span><strong style={{color:"var(--text-primary)"}}>Regular</strong> {formatHours(regularMinutes)}{regularLines.length===1?" · "+formatPaise(regularLines[0].ratePaise)+"/hr":regularLines.length>1?" · "+regularLines.map(line=>formatHours(line.minutes)+" @ "+formatPaise(line.ratePaise)+"/hr").join(" + "):""}</span>
