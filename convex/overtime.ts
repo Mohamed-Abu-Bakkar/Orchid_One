@@ -29,7 +29,7 @@ export const listForAdmin = query({
       .take(1001);
 
     const rows = await Promise.all(records
-      .filter(request => request.status !== "awaiting_employee_confirmation" && (!args.status || request.status === args.status))
+      .filter(request => request.status !== "awaiting_employee_confirmation" && request.status !== "expired" && (!args.status || request.status === args.status))
       .map(async request => {
         const employee = await ctx.db.get(request.employeeId);
         if (!employee || employee.organizationId !== user.organizationId) return null;
