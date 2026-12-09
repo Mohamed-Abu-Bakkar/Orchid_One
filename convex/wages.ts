@@ -247,18 +247,33 @@ export const hourlyAdminData = query({
       if (openIn !== null || openBreak !== null) incomplete = true;
       const attendanceMinutes = Math.floor(attendanceMs / 60000);
       const breakMinutes = Math.floor(breakMs / 60000);
+      const assignments = await ctx.db.query("shiftAssignments")
+        .withIndex("by_employee_date", q => q.eq("employeeId", employee._id).eq("workDate", workDate)).collect();
+      const shiftId = assignments.length === 1 ? assignments[0].shiftId : assignments.length === 0 ? employee.defaultShiftId : null;
+      const shift = shiftId ? await ctx.db.get(shiftId) : null;
+      const validShift = assignments.length <= 1 && shift && shift.organizationId === user.organizationId && shift.isActive &&
+        shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute > shift.startMinute && shift.endMinute <= 1440;
+      const shiftStartAt = validShift ? dateStartUtc(workDate, org.timezone) + shift.startMinute * 60000 : undefined;
+      const shiftEndAt = validShift ? dateStartUtc(workDate, org.timezone) + shift.endMinute * 60000 : undefined;
+      const buckets = calculateShiftWorkBuckets(dayEvents, shiftStartAt, shiftEndAt);
       const review = reviewMap.get(key);
       const dayOvertimeRequests = overtimeMap.get(key) ?? [];
       const approvedOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + (request.approvedMinutes ?? 0), 0);
       const pendingOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "pending").reduce((sum, request) => sum + request.requestedMinutes, 0);
       const rate = employeeRates.filter(item => String(item.employeeId) === employeeId && item.effectiveFrom <= workDate && (!item.effectiveTo || item.effectiveTo >= workDate)).sort((a,b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
       const regularMinutes = review?.status === "approved" ? review.approvedRegularMinutes ?? 0 : 0;
-      const overtimeMinutes = approvedOvertimeMinutes;
       rows.push({
         employeeId: employee._id, employeeCode: employee.employeeCode,
         employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "),
-        departmentId: employee.departmentId, workDate, attendanceMinutes, breakMinutes, firstCheckInAt: dayEvents.find(event => event.eventType === "check_in")?.receivedAt ?? null, lastCheckOutAt: [...dayEvents].reverse().find(event => event.eventType === "check_out")?.receivedAt ?? null,
+        departmentId: employee.departmentId, workDate, attendanceMinutes, breakMinutes,
+        firstCheckInAt: dayEvents.find(event => event.eventType === "check_in")?.receivedAt ?? null,
+        lastCheckOutAt: [...dayEvents].reverse().find(event => event.eventType === "check_out")?.receivedAt ?? null,
         recordedWorkMinutes: Math.max(0, attendanceMinutes - breakMinutes),
+        shiftName: validShift ? shift.name : null,
+        shiftStartMinute: validShift ? shift.startMinute : null,
+        shiftEndMinute: validShift ? shift.endMinute : null,
+        maxRegularMinutes: validShift ? buckets.regularMinutes : 0,
+        shiftIssue: assignments.length > 1 ? "Multiple shifts assigned" : !validShift ? "No valid shift assigned" : null,
         incomplete, pendingPunchReview, approvedOvertimeMinutes, pendingOvertimeMinutes, overtimeRequestCount: dayOvertimeRequests.length,
         review: review ? { _id: review._id, status: review.status, suggestedRegularMinutes: review.suggestedRegularMinutes, suggestedOvertimeMinutes: review.suggestedOvertimeMinutes, supervisorReason: review.supervisorReason, approvedRegularMinutes: review.approvedRegularMinutes, approvedOvertimeMinutes: review.approvedOvertimeMinutes, reviewerNote: review.reviewerNote } : null,
         ratePaise: rate?.amountPaise ?? null, overtimeMultiplier: rate?.overtimeMultiplier ?? null,
@@ -326,12 +341,14 @@ export const submitHourlyReview = mutation({
     events.sort((a,b) => a.receivedAt - b.receivedAt);
     const assignments = await ctx.db.query("shiftAssignments")
       .withIndex("by_employee_date", q => q.eq("employeeId", employee._id).eq("workDate", args.workDate)).collect();
-    const shiftId = assignments.length === 1 ? assignments[0].shiftId : assignments.length === 0 ? employee.defaultShiftId : null;
+    if (assignments.length > 1) throw new Error("MULTIPLE_SHIFT_ASSIGNMENTS");
+    const shiftId = assignments[0]?.shiftId ?? employee.defaultShiftId;
     const shift = shiftId ? await ctx.db.get(shiftId) : null;
     const validShift = shift && shift.organizationId === employee.organizationId && shift.isActive &&
       shift.endMinute > shift.startMinute && shift.startMinute >= 0 && shift.endMinute <= 1440;
-    const shiftStartAt = validShift ? dateStartUtc(args.workDate, org.timezone) + (shift.startMinute * 60000) : undefined;
-    const shiftEndAt = validShift ? dateStartUtc(args.workDate, org.timezone) + (shift.endMinute * 60000) : undefined;
+    if (!validShift) throw new Error("VALID_SHIFT_REQUIRED_FOR_HOURLY_REVIEW");
+    const shiftStartAt = dateStartUtc(args.workDate, org.timezone) + (shift.startMinute * 60000);
+    const shiftEndAt = dateStartUtc(args.workDate, org.timezone) + (shift.endMinute * 60000);
     const buckets = calculateShiftWorkBuckets(events, shiftStartAt, shiftEndAt);
     const recordedBreakMinutes = buckets.breakMinutes;
     const recordedWorkMinutes = buckets.totalWorkMinutes - recordedBreakMinutes;
