@@ -108,18 +108,15 @@ describe("attendance punch transitions", () => {
     expect(canTransitionAttendanceEvent("break_start", "check_out")).toBe(false);
   });
 
-  it("supports multiple independent break cycles in one attendance session", () => {
-    const sequence: Array<[AttendanceReviewEvent["eventType"] | undefined, AttendanceReviewEvent["eventType"]]> = [
-      ["check_in", "break_start"],
-      ["break_start", "break_end"],
-      ["break_end", "break_start"],
-      ["break_start", "break_end"],
-      ["break_end", "break_start"],
-      ["break_start", "break_end"],
-    ];
-    for (const [previous, next] of sequence) {
-      expect(canTransitionAttendanceEvent(previous, next)).toBe(true);
-    }
+  it("allows one break and blocks another after the first break ends", () => {
+    expect(canTransitionAttendanceEvent("check_in", "break_start", false)).toBe(true);
+    expect(canTransitionAttendanceEvent("break_start", "break_end", false)).toBe(true);
+    expect(canTransitionAttendanceEvent("break_end", "break_start", true)).toBe(false);
+    expect(canTransitionAttendanceEvent("check_in", "break_start", true)).toBe(false);
+  });
+
+  it("allows ending the active break even when the completed-break flag is set", () => {
+    expect(canTransitionAttendanceEvent("break_start", "break_end", true)).toBe(true);
   });
 
   it("does not allow nested breaks, ending a break that is not active, or checkout while on break", () => {
