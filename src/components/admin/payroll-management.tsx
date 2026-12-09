@@ -45,17 +45,28 @@ export function PayrollManagement(){
 }
 
 
-function formatHours(minutes?:number){if(typeof minutes!=="number"||minutes<=0)return "0h 00m";const h=Math.floor(minutes/60),m=minutes%60;return h+"h "+String(m).padStart(2,"0")+"m";}
-function formatPaise(paise?:number){return typeof paise==="number"?new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(paise/100):"—";}
+function formatHours(minutes?:number){if(typeof minutes!=="number"||!Number.isFinite(minutes)||minutes<0)return "—";const h=Math.floor(minutes/60),m=Math.round(minutes%60);return h+"h "+String(m).padStart(2,"0")+"m";}
+function formatPaise(paise?:number){return typeof paise==="number"&&Number.isFinite(paise)?new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(paise/100):"—";}
 function uniqueRates(lines:any[]=[]){return [...new Set(lines.map(line=>line.ratePaise).filter((rate):rate is number=>typeof rate==="number"&&rate>0))];}
+function groupPayrollLines(lines:any[],includeMultiplier=false){
+ const groups=new Map<string,{minutes:number;ratePaise:number;multiplier?:number}>();
+ for(const line of lines){
+  if(typeof line.minutes!=="number"||typeof line.ratePaise!=="number")continue;
+  const multiplier=includeMultiplier?(line.multiplier??1):undefined;
+  const key=String(line.ratePaise)+":"+String(multiplier??"");
+  const current=groups.get(key)??{minutes:0,ratePaise:line.ratePaise,multiplier};
+  current.minutes+=line.minutes;
+  groups.set(key,current);
+ }
+ return [...groups.values()];
+}
 function PayrollRateLabel({record}:{record:any}){
  const snapshot=record.calculationSnapshot??{};
  if(record.employmentType==="hourly"){
   const regularRates=uniqueRates(snapshot.regularLines??[]);
-  const overtimeRates=uniqueRates(snapshot.overtimeLines??[]);
-  const rates=regularRates.length?regularRates:overtimeRates;
-  const label=rates.length===1?formatPaise(rates[0])+"/hr":rates.length>1?"Variable rate":record.ratePaise>0?formatPaise(record.ratePaise)+"/hr":"Rate unavailable";
-  return <div><span className="capitalize">{record.employmentType}</span><small style={{display:"block",marginTop:2,fontWeight:600,color:"var(--text-secondary)"}}>{label}</small></div>;
+  const rate=regularRates.length===1?regularRates[0]:record.ratePaise;
+  const label=regularRates.length>1?"Variable rate":typeof rate==="number"&&rate>0?formatPaise(rate)+"/hr":"Rate unavailable";
+  return <div><span className="capitalize">Hourly</span><small style={{display:"block",marginTop:2,fontWeight:600,color:"var(--text-secondary)"}}>{label}</small></div>;
  }
  if(record.employmentType==="daily")return <div><span>Daily</span><small style={{display:"block",marginTop:2,fontWeight:600,color:"var(--text-secondary)"}}>{formatPaise(record.ratePaise)}/day · {record.payableDays??0} days</small></div>;
  return <span className="capitalize">{record.employmentType}</span>;
@@ -63,26 +74,30 @@ function PayrollRateLabel({record}:{record:any}){
 function PayrollTimeBreakdown({record}:{record:any}){
  const snapshot=record.calculationSnapshot??{};
  if(record.employmentType==="hourly"){
-  const regular=snapshot.regularMinutes??0;
-  const overtime=snapshot.overtimeMinutes??0;
-  const breaks=snapshot.breakMinutes??0;
-  const rateGroups=new Map<string,{minutes:number;ratePaise:number}>();
-  for(const line of snapshot.regularLines??[]){
-   const key=String(line.ratePaise);
-   const current=rateGroups.get(key)??{minutes:0,ratePaise:line.ratePaise};
-   current.minutes+=line.minutes;
-   rateGroups.set(key,current);
+  const regularLines=groupPayrollLines(snapshot.regularLines??[]);
+  const overtimeLines=groupPayrollLines(snapshot.overtimeLines??[],true);
+  const hasDetailedTime=typeof snapshot.regularMinutes==="number"||typeof snapshot.overtimeMinutes==="number"||typeof snapshot.breakMinutes==="number"||regularLines.length>0||overtimeLines.length>0;
+  if(!hasDetailedTime){
+   return <div style={{padding:"8px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
+    {typeof record.payableMinutes==="number"&&record.payableMinutes>0?<><strong style={{color:"var(--text-primary)"}}>Payable time</strong> {formatHours(record.payableMinutes)} <span>· Detailed regular/overtime split unavailable for this saved draft.</span></>:<span>Attendance breakdown unavailable for this saved draft. Regenerate the draft to capture verified hours and rates.</span>}
+   </div>;
   }
-  return <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"6px 16px",padding:"7px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
-   <span><strong style={{color:"var(--text-primary)"}}>Regular</strong> {formatHours(regular)}</span>
-   <span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> {formatHours(overtime)}</span>
-   <span><strong style={{color:"var(--text-primary)"}}>Break</strong> {formatHours(breaks)}</span>
-   {rateGroups.size>1&&<span>{[...rateGroups.values()].map(line=>formatHours(line.minutes)+" × "+formatPaise(line.ratePaise)+"/hr").join(" · ")}</span>}
+  const regularMinutes=typeof snapshot.regularMinutes==="number"?snapshot.regularMinutes:regularLines.reduce((sum,line)=>sum+line.minutes,0);
+  const overtimeMinutes=typeof snapshot.overtimeMinutes==="number"?snapshot.overtimeMinutes:overtimeLines.reduce((sum,line)=>sum+line.minutes,0);
+  const breakMinutes=typeof snapshot.breakMinutes==="number"?snapshot.breakMinutes:undefined;
+  return <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"6px 18px",padding:"8px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
+   <span><strong style={{color:"var(--text-primary)"}}>Regular</strong> {formatHours(regularMinutes)}{regularLines.length===1?" · "+formatPaise(regularLines[0].ratePaise)+"/hr":regularLines.length>1?" · "+regularLines.map(line=>formatHours(line.minutes)+" @ "+formatPaise(line.ratePaise)+"/hr").join(" + "):""}</span>
+   {overtimeLines.length>0?<span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> {overtimeLines.map(line=>{const multiplier=line.multiplier??1;const effectiveRate=Math.round(line.ratePaise*multiplier);return formatHours(line.minutes)+" · "+formatPaise(line.ratePaise)+"/hr × "+multiplier+" = "+formatPaise(effectiveRate)+"/hr";}).join(" · ")}</span>:<span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> None</span>}
+   {typeof breakMinutes==="number"&&breakMinutes>0&&<span><strong style={{color:"var(--text-primary)"}}>Break</strong> {formatHours(breakMinutes)}</span>}
   </div>;
  }
  if(record.employmentType==="daily"){
-  return <div style={{padding:"7px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
-   Recorded work {formatHours(snapshot.attendanceWorkMinutes)}{snapshot.attendanceBreakMinutes>0?" · Break "+formatHours(snapshot.attendanceBreakMinutes):""}
+  const workMinutes=typeof snapshot.attendanceWorkMinutes==="number"?snapshot.attendanceWorkMinutes:record.payableMinutes;
+  const breakMinutes=snapshot.attendanceBreakMinutes;
+  if(typeof workMinutes!=="number")return <div style={{padding:"8px 10px",fontSize:12,color:"var(--text-secondary)"}}>Attendance time details unavailable for this saved draft.</div>;
+  return <div style={{display:"flex",gap:16,flexWrap:"wrap",padding:"8px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
+   <span><strong style={{color:"var(--text-primary)"}}>Recorded work</strong> {formatHours(workMinutes)}</span>
+   {typeof breakMinutes==="number"&&breakMinutes>0&&<span><strong style={{color:"var(--text-primary)"}}>Break</strong> {formatHours(breakMinutes)}</span>}
   </div>;
  }
  return null;
