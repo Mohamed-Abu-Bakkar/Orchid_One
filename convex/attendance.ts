@@ -157,14 +157,15 @@ export const recordPunch = mutation({
       throw new Error("ATTENDANCE_REVIEW_PENDING");
     }
     const todayEvents = await ctx.db.query("attendanceEvents")
-      .withIndex("by_employee_time", q => q.eq("employeeId", employee._id))
-      .order("desc").take(100);
-    const latestToday = todayEvents.find(event =>
-      new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt)) === localToday &&
-      (event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved")
+      .withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", todayStart))
+      .order("desc").collect();
+    const acceptedTodayEvents = todayEvents.filter(event =>
+      event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved"
     );
+    const latestToday = acceptedTodayEvents[0];
+    const hasCompletedBreak = acceptedTodayEvents.some(event => event.eventType === "break_end");
     const lastEventType = latestToday?.eventType as "check_in" | "check_out" | "break_start" | "break_end" | undefined;
-    if (!canTransitionAttendanceEvent(lastEventType, args.eventType)) {
+    if (!canTransitionAttendanceEvent(lastEventType, args.eventType, hasCompletedBreak)) {
       if (args.eventType === "check_in") throw new Error("ALREADY_CHECKED_IN");
       if (args.eventType === "break_start") throw new Error("BREAK_NOT_AVAILABLE");
       if (args.eventType === "break_end") throw new Error("NO_ACTIVE_BREAK");
