@@ -37,7 +37,7 @@ describe("overnight shift windows", () => {
     const result = calculateShiftWorkBuckets([
       event("check_in", 21, 30),
       event("break_start", 23, 30),
-      event("break_end", 0, 0),
+      { eventType:"break_end", receivedAt:nextDay(0) },
       { eventType:"check_out", receivedAt:nextDay(6) },
     ], t(22), nextDay(6));
     expect(result.regularMinutes).toBe(7 * 60 + 30);
