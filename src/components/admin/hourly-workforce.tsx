@@ -3,10 +3,14 @@ import {useState} from "react";
 import {useMutation,useQuery} from "convex/react";
 import {api} from "@/../convex/_generated/api";
 import {CheckCircle2,Clock3,ShieldCheck} from "lucide-react";
+const WORKFORCE_TIME_ZONE="Asia/Kolkata";
 const money=(p?:number)=>p===undefined?"—":new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(p/100);
-const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
+const dateInWorkforceTimeZone=(date:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:WORKFORCE_TIME_ZONE,year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
+const shiftDate=(dateKey:string,days:number)=>{const date=new Date(dateKey+"T00:00:00.000Z");date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10);};
+const today=()=>dateInWorkforceTimeZone(new Date());
+const formatWorkforceTime=(timestamp:number|null)=>timestamp===null?"—":new Intl.DateTimeFormat("en-IN",{timeZone:WORKFORCE_TIME_ZONE,hour:"2-digit",minute:"2-digit",hour12:true}).format(new Date(timestamp));
 export function HourlyWorkforce(){
- const account=useQuery(api.account.getMyAccountStatus,{});const [fromDate,setFromDate]=useState(()=>{const d=new Date();d.setDate(d.getDate()-6);return d.toLocaleDateString("en-CA");});const [toDate,setToDate]=useState(today);
+ const account=useQuery(api.account.getMyAccountStatus,{});const [fromDate,setFromDate]=useState(()=>shiftDate(today(),-6));const [toDate,setToDate]=useState(today);
  const hourly=useQuery(api.wages.hourlyAdminData,fromDate&&toDate&&fromDate<=toDate?{fromDate,toDate}:"skip");
  const submitHourlyReview=useMutation(api.wages.submitHourlyReview);const decideHourlyReview=useMutation(api.wages.decideHourlyReview);
  const [hourInputs,setHourInputs]=useState<Record<string,{regular:string;overtime:string;reason:string}>>({});const [reviewNotes,setReviewNotes]=useState<Record<string,string>>({});
@@ -18,7 +22,7 @@ export function HourlyWorkforce(){
         <div className="employee-directory-toolbar">
           <label className="policy-field">From date<input className="input" type="date" value={fromDate} max={toDate} onChange={e=>setFromDate(e.target.value)}/></label>
           <label className="policy-field">To date<input className="input" type="date" value={toDate} min={fromDate} onChange={e=>setToDate(e.target.value)}/></label>
-          <span className="t-caption text-tertiary">Maximum range: 31 days · {hourly?.timezone ?? "Organization timezone"}</span>
+          <span className="t-caption text-tertiary">Maximum range: 31 days · Asia/Kolkata</span>
         </div>
         {hourly===undefined ? <p className="sub">Loading hourly attendance…</p> : hourly.truncated ? <p className="form-error">More than 5,000 attendance events were found. Narrow the date range.</p> :
           hourly.rows.length===0 ? <div className="empty-state"><Clock3 size={24}/><strong>No hourly attendance records</strong><p>Hourly employee check-in and check-out events will appear here.</p></div> :
@@ -30,8 +34,8 @@ export function HourlyWorkforce(){
             const maxRegularHours = (row.maxRegularMinutes/60).toFixed(2);
             return <tr key={String(row.employeeId)+":"+row.workDate}>
               <td><strong>{row.employeeName}</strong><small>{row.employeeCode} · {row.workDate}</small><small className={row.shiftIssue?"text-amber-700":"text-tertiary"}>{row.shiftName ? row.shiftName+" · "+shiftTime(row.shiftStartMinute)+"–"+shiftTime(row.shiftEndMinute)+(row.shiftOvernight?" (+1 day)":"") : row.shiftIssue ?? "Shift unavailable"}</small></td>
-              <td>{row.firstCheckInAt?new Date(row.firstCheckInAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"—"}</td>
-              <td>{row.lastCheckOutAt?new Date(row.lastCheckOutAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"—"}</td>
+              <td>{formatWorkforceTime(row.firstCheckInAt)}</td>
+              <td>{formatWorkforceTime(row.lastCheckOutAt)}</td>
               <td>{Math.floor(row.attendanceMinutes/60)}h {row.attendanceMinutes%60}m</td>
               <td>{Math.floor(row.breakMinutes/60)}h {row.breakMinutes%60}m</td>
               <td>{Math.floor(row.recordedWorkMinutes/60)}h {row.recordedWorkMinutes%60}m</td>
