@@ -193,11 +193,19 @@ export const hourlyAdminData = query({
     if (!org) throw new Error("ORGANIZATION_NOT_FOUND");
     const hourlyEmployees = await ctx.db.query("employees").withIndex("by_org_status", q => q.eq("organizationId", user.organizationId).eq("status", "active")).collect();
     const employees = hourlyEmployees.filter(e => e.employmentType === "hourly");
-    const [rateSets, reviews, events, overtimeRequests] = await Promise.all([
+    const previousDate = new Date(Date.parse(args.fromDate + "T00:00:00Z") - 86400000).toISOString().slice(0,10);
+    const dayAfterToDate = new Date(Date.parse(args.toDate + "T00:00:00Z") + 86400000).toISOString().slice(0,10);
+    const twoDaysAfterToDate = new Date(Date.parse(args.toDate + "T00:00:00Z") + 2 * 86400000).toISOString().slice(0,10);
+    const assignmentDates: string[] = [];
+    for (let cursor = Date.parse(previousDate + "T00:00:00Z"); cursor <= Date.parse(dayAfterToDate + "T00:00:00Z"); cursor += 86400000) {
+      assignmentDates.push(new Date(cursor).toISOString().slice(0,10));
+    }
+    const [rateSets, reviews, events, overtimeRequests, assignmentSets] = await Promise.all([
       Promise.all(employees.map(employee => ctx.db.query("wageRates").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id)).collect())),
       ctx.db.query("hourlyWageReviews").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
-      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(args.fromDate, org.timezone)).lt("receivedAt", dateStartUtc(new Date(Date.parse(args.toDate + "T00:00:00Z") + 86400000).toISOString().slice(0,10), org.timezone))).take(5001),
+      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(args.fromDate, org.timezone)).lt("receivedAt", dateStartUtc(twoDaysAfterToDate, org.timezone))).take(5001),
       ctx.db.query("overtimeRequests").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
+      Promise.all(assignmentDates.map(workDate => ctx.db.query("shiftAssignments").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).eq("workDate", workDate)).collect())),
     ]);
     const employeeMap = new Map(employees.map(e => [String(e._id), e]));
     const employeeRates = rateSets.flat().filter(rate => rate.organizationId === user.organizationId && rate.employmentType === "hourly" && rate.employeeId && employeeMap.has(String(rate.employeeId)));
@@ -207,12 +215,37 @@ export const hourlyAdminData = query({
       const current = latestRates.get(key);
       if ((!current || rate.effectiveFrom > current.effectiveFrom) && rate.effectiveFrom <= args.toDate && (!rate.effectiveTo || rate.effectiveTo >= args.fromDate)) latestRates.set(key, rate);
     }
+    const assignmentMap = new Map<string, string>();
+    for (const assignment of assignmentSets.flat()) {
+      assignmentMap.set(String(assignment.employeeId) + ":" + assignment.workDate, String(assignment.shiftId));
+    }
+    const shiftCache = new Map<string, any>();
+    const getShift = async (id: string) => {
+      if (!shiftCache.has(id)) shiftCache.set(id, await ctx.db.get(id as any));
+      return shiftCache.get(id);
+    };
+    const localDateTime = (timestamp: number) => {
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: org.timezone, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).formatToParts(new Date(timestamp));
+      const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+      return { date: values.year + "-" + values.month + "-" + values.day, minute: Number(values.hour) * 60 + Number(values.minute) };
+    };
     const eventGroups = new Map<string, any[]>();
     for (const event of events) {
-      if (!employeeMap.has(String(event.employeeId))) continue;
-      const date = new Intl.DateTimeFormat("en-CA", { timeZone: org.timezone }).format(new Date(event.receivedAt));
-      if (date < args.fromDate || date > args.toDate) continue;
-      const key = String(event.employeeId) + ":" + date;
+      const employee = employeeMap.get(String(event.employeeId));
+      if (!employee) continue;
+      const local = localDateTime(event.receivedAt);
+      let workDate = local.date;
+      const priorDate = new Date(Date.parse(local.date + "T00:00:00Z") - 86400000).toISOString().slice(0,10);
+      const priorShiftId = assignmentMap.get(String(employee._id) + ":" + priorDate) ?? (employee.defaultShiftId ? String(employee.defaultShiftId) : null);
+      if (priorShiftId) {
+        const priorShift = await getShift(priorShiftId);
+        if (priorShift && priorShift.organizationId === user.organizationId && priorShift.isActive &&
+            priorShift.startMinute > priorShift.endMinute && local.minute < priorShift.endMinute) {
+          workDate = priorDate;
+        }
+      }
+      if (workDate < args.fromDate || workDate > args.toDate) continue;
+      const key = String(event.employeeId) + ":" + workDate;
       const group = eventGroups.get(key) ?? [];
       group.push(event);
       eventGroups.set(key, group);
