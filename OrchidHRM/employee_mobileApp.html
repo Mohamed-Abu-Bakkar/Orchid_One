@@ -1443,7 +1443,7 @@ Submit Request
             const overtime = (workspace.overtimeRequests || []).map(request => ({
                 id: String(request._id), type: 'overtime', title: 'Overtime request',
                 date: request.workDate, detail: (request.requestedMinutes / 60).toFixed(2) + ' hrs requested · ' + (request.reason || 'No reason provided'),
-                status: request.status, approvedMinutes: request.approvedMinutes, reviewerNote: request.reviewerNote, detectedMinutes: request.detectedMinutes, createdAt: request.createdAt
+                status: request.status, approvedMinutes: request.approvedMinutes, reviewerNote: request.reviewerNote, detectedMinutes: request.detectedMinutes, createdAt: request.createdAt, expiresAt: request.expiresAt
             }));
             const records = [...leave, ...overtime].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
             const pending = records.filter(item => item.status === 'pending' || item.status === 'awaiting_employee_confirmation');
@@ -1494,7 +1494,9 @@ Submit Request
                     if (item.type === 'overtime' && item.status === 'awaiting_employee_confirmation') {
                         const prompt = document.createElement('p');
                         prompt.className = 'text-label-sm font-label-sm text-amber-700 mt-1';
-                        prompt.textContent = 'Please verify the automatically detected overtime before it is sent for approval.';
+                        const remaining = Math.max(0, (item.expiresAt || (item.createdAt + 7 * 24 * 60 * 60 * 1000)) - Date.now());
+                        const daysLeft = Math.ceil(remaining / (24 * 60 * 60 * 1000));
+                        prompt.textContent = 'Please verify this overtime before it is sent for approval. Expires in ' + daysLeft + ' day(s) if not confirmed.';
                         copy.append(prompt);
                     }
                     copy.append(title, detail);
