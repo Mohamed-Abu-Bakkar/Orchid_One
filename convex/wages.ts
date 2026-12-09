@@ -240,8 +240,9 @@ export const hourlyAdminData = query({
       if (priorShiftId) {
         const priorShift = await getShift(priorShiftId);
         if (priorShift && priorShift.organizationId === user.organizationId && priorShift.isActive &&
-            priorShift.startMinute > priorShift.endMinute && local.minute < priorShift.endMinute) {
-          workDate = priorDate;
+            priorShift.startMinute > priorShift.endMinute) {
+          const priorShiftEnd = dateStartUtc(priorDate, org.timezone) + (priorShift.endMinute * 60000) + 86400000;
+          if (event.receivedAt <= priorShiftEnd + 12 * 60 * 60000) workDate = priorDate;
         }
       }
       if (workDate < args.fromDate || workDate > args.toDate) continue;
@@ -382,7 +383,7 @@ export const submitHourlyReview = mutation({
     if (!validShift) throw new Error("VALID_SHIFT_REQUIRED_FOR_HOURLY_REVIEW");
     const { startAt: shiftStartAt, endAt: shiftEndAt } = getShiftWindow(dateStartUtc(args.workDate, org.timezone), shift.startMinute, shift.endMinute);
     const eventWindowStart = dateStartUtc(args.workDate, org.timezone);
-    const events = await ctx.db.query("attendanceEvents").withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", eventWindowStart).lt("receivedAt", shiftEndAt)).collect();
+    const events = await ctx.db.query("attendanceEvents").withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", eventWindowStart).lt("receivedAt", shiftEndAt + 12 * 60 * 60000)).collect();
     if (!events.length || events.some(event => event.reviewStatus === "pending")) throw new Error("ATTENDANCE_MISSING_OR_PENDING_REVIEW");
     events.sort((a,b) => a.receivedAt - b.receivedAt);
     const buckets = calculateShiftWorkBuckets(events, shiftStartAt, shiftEndAt);
