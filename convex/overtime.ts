@@ -1,11 +1,12 @@
-import {mutation,query} from "./_generated/server";import {v} from "convex/values";import {requireAdmin,requireRole} from "./lib/auth";import { notifyEmployee } from "./lib/notifications";
+import {internalMutation,mutation,query} from "./_generated/server";import {v} from "convex/values";import {requireAdmin,requireRole} from "./lib/auth";import { notifyEmployee } from "./lib/notifications";
+
+const EMPLOYEE_CONFIRMATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 function validDate(value:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+"T00:00:00.000Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;}
 export const listForAdmin = query({
   args: {
     fromDate: v.optional(v.string()),
     toDate: v.optional(v.string()),
     status: v.optional(v.union(
-      v.literal("awaiting_employee_confirmation"),
       v.literal("pending"),
       v.literal("approved"),
       v.literal("rejected")
@@ -28,7 +29,7 @@ export const listForAdmin = query({
       .take(1001);
 
     const rows = await Promise.all(records
-      .filter(request => !args.status || request.status === args.status)
+      .filter(request => request.status !== "awaiting_employee_confirmation" && (!args.status || request.status === args.status))
       .map(async request => {
         const employee = await ctx.db.get(request.employeeId);
         if (!employee || employee.organizationId !== user.organizationId) return null;
@@ -54,6 +55,29 @@ export const listForAdmin = query({
     return { rows: rows.filter(Boolean), truncated: records.length > 1000 };
   },
 });
+export const expireUnconfirmedRequests = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const cutoff = now - EMPLOYEE_CONFIRMATION_WINDOW_MS;
+    const organizations = await ctx.db.query("organizations").collect();
+    let expiredCount = 0;
+    for (const organization of organizations) {
+      const pending = await ctx.db.query("overtimeRequests")
+        .withIndex("by_org_status", q => q.eq("organizationId", organization._id).eq("status", "awaiting_employee_confirmation"))
+        .take(500);
+      for (const request of pending) {
+        if (request.createdAt > cutoff) continue;
+        await ctx.db.patch(request._id, { status: "expired", reviewedAt: now, reviewerNote: "Employee confirmation window expired after 7 days." });
+        await notifyEmployee(ctx, request.organizationId, request.employeeId, "Overtime confirmation expired", `${request.workDate} · The 7-day confirmation period ended. This request was not sent for management approval.`);
+        await ctx.db.insert("auditLogs", { organizationId: request.organizationId, action: "overtime.employee_confirmation_expired", entityType: "overtimeRequest", entityId: String(request._id), metadata: { workDate: request.workDate, requestedMinutes: request.requestedMinutes, expiredAt: now }, createdAt: now });
+        expiredCount++;
+      }
+    }
+    return { expiredCount };
+  },
+});
+
 export const submitRequest=mutation({args:{employeeId:v.id("employees"),workDate:v.string(),requestedMinutes:v.number(),reason:v.string()},handler:async(ctx,args)=>{
  const user=await requireRole(ctx,["superadmin"]);if(!validDate(args.workDate)||!Number.isSafeInteger(args.requestedMinutes)||args.requestedMinutes<=0||!args.reason.trim()||args.reason.trim().length>1000)throw new Error("INVALID_OVERTIME_REQUEST");
  const employee=await ctx.db.get(args.employeeId);if(!employee||employee.organizationId!==user.organizationId||employee.status!=="active"||employee.employmentType!=="hourly")throw new Error("ACTIVE_HOURLY_EMPLOYEE_REQUIRED");
