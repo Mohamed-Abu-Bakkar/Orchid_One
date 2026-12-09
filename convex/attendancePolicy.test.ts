@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canTransitionAttendanceEvent,
   getOrganizationWorkDate,
   shouldBlockAttendancePunch,
   type AttendanceReviewEvent,
@@ -90,5 +91,46 @@ describe("attendance next-day punch policy", () => {
       "Asia/Kolkata",
       event("check_out", "2026-11-16T16:00:00.000Z", "approved"),
     )).toBe(false);
+  });
+});
+
+
+describe("attendance punch transitions", () => {
+  it("allows check-in at the start of a session and after a completed checkout", () => {
+    expect(canTransitionAttendanceEvent(undefined, "check_in")).toBe(true);
+    expect(canTransitionAttendanceEvent("check_out", "check_in")).toBe(true);
+  });
+
+  it("enables checkout only after check-in or a completed break", () => {
+    expect(canTransitionAttendanceEvent("check_in", "check_out")).toBe(true);
+    expect(canTransitionAttendanceEvent("break_end", "check_out")).toBe(true);
+    expect(canTransitionAttendanceEvent(undefined, "check_out")).toBe(false);
+    expect(canTransitionAttendanceEvent("break_start", "check_out")).toBe(false);
+  });
+
+  it("supports multiple independent break cycles in one attendance session", () => {
+    const sequence: Array<[AttendanceReviewEvent["eventType"] | undefined, AttendanceReviewEvent["eventType"]]> = [
+      ["check_in", "break_start"],
+      ["break_start", "break_end"],
+      ["break_end", "break_start"],
+      ["break_start", "break_end"],
+      ["break_end", "break_start"],
+      ["break_start", "break_end"],
+    ];
+    for (const [previous, next] of sequence) {
+      expect(canTransitionAttendanceEvent(previous, next)).toBe(true);
+    }
+  });
+
+  it("does not allow nested breaks, ending a break that is not active, or checkout while on break", () => {
+    expect(canTransitionAttendanceEvent("break_start", "break_start")).toBe(false);
+    expect(canTransitionAttendanceEvent("check_in", "break_end")).toBe(false);
+    expect(canTransitionAttendanceEvent("break_end", "break_end")).toBe(false);
+    expect(canTransitionAttendanceEvent("break_start", "check_out")).toBe(false);
+  });
+
+  it("does not allow a second check-in before checkout", () => {
+    expect(canTransitionAttendanceEvent("check_in", "check_in")).toBe(false);
+    expect(canTransitionAttendanceEvent("break_end", "check_in")).toBe(false);
   });
 });
