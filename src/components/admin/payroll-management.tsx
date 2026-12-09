@@ -82,12 +82,12 @@ function PayrollTimeBreakdown({record}:{record:any}){
     {typeof record.payableMinutes==="number"&&record.payableMinutes>0?<><strong style={{color:"var(--text-primary)"}}>Payable time</strong> {formatHours(record.payableMinutes)} <span>· Detailed regular/overtime split unavailable for this saved draft.</span></>:<span>Attendance breakdown unavailable for this saved draft. Regenerate the draft to capture verified hours and rates.</span>}
    </div>;
   }
-  const regularMinutes=typeof snapshot.regularMinutes==="number"?snapshot.regularMinutes:regularLines.reduce((sum,line)=>sum+line.minutes,0);
-  const overtimeMinutes=typeof snapshot.overtimeMinutes==="number"?snapshot.overtimeMinutes:overtimeLines.reduce((sum,line)=>sum+line.minutes,0);
+  const regularLineMinutes=regularLines.reduce((sum,line)=>sum+line.minutes,0);\n  const regularMinutes=regularLineMinutes>0?regularLineMinutes:(typeof snapshot.regularMinutes==="number"?snapshot.regularMinutes:0);
+  const overtimeLineMinutes=overtimeLines.reduce((sum,line)=>sum+line.minutes,0);\n  const overtimeMinutes=overtimeLineMinutes>0?overtimeLineMinutes:(typeof snapshot.overtimeMinutes==="number"?snapshot.overtimeMinutes:0);
   const breakMinutes=typeof snapshot.breakMinutes==="number"?snapshot.breakMinutes:undefined;
   return <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"6px 18px",padding:"8px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
    <span><strong style={{color:"var(--text-primary)"}}>Regular</strong> {formatHours(regularMinutes)}{regularLines.length===1?" · "+formatPaise(regularLines[0].ratePaise)+"/hr":regularLines.length>1?" · "+regularLines.map(line=>formatHours(line.minutes)+" @ "+formatPaise(line.ratePaise)+"/hr").join(" + "):""}</span>
-   {overtimeLines.length>0?<span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> {overtimeLines.map(line=>{const multiplier=line.multiplier??1;const effectiveRate=Math.round(line.ratePaise*multiplier);return formatHours(line.minutes)+" · "+formatPaise(line.ratePaise)+"/hr × "+multiplier+" = "+formatPaise(effectiveRate)+"/hr";}).join(" · ")}</span>:<span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> None</span>}
+   {overtimeLines.length>0?<span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> {overtimeLines.map(line=>{const multiplier=line.multiplier??1;const effectiveRate=Math.round(line.ratePaise*multiplier);return formatHours(line.minutes)+" · "+formatPaise(line.ratePaise)+"/hr × "+multiplier+" = "+formatPaise(effectiveRate)+"/hr";}).join(" · ")}</span>:overtimeMinutes>0?<span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> {formatHours(overtimeMinutes)} · Rate unavailable in this saved snapshot</span>:<span><strong style={{color:"var(--text-primary)"}}>Approved OT</strong> None</span>}
    {typeof breakMinutes==="number"&&breakMinutes>0&&<span><strong style={{color:"var(--text-primary)"}}>Break</strong> {formatHours(breakMinutes)}</span>}
   </div>;
  }
