@@ -294,10 +294,13 @@ body { display:block !important; min-height:100dvh; overflow-x:hidden; }
 </div>
 <p class="z-10 text-body-lg font-body-lg font-semibold text-on-surface" id="heroStateLabel">You are not checked in yet</p>
 <p class="z-10 text-body-md font-body-md text-on-surface-variant mt-1 text-center" id="heroStateSub">Location verified · inside the attendance area</p>
-<button class="z-10 mt-5 bg-primary text-white text-body-lg font-body-lg font-bold rounded-lg px-7 py-3 shadow-sm hover:bg-primary-container transition-colors" id="heroBtn" onclick="toggleCheckIn()">Check In</button>
+<div class="z-10 mt-5 grid grid-cols-2 gap-3 w-full max-w-sm">
+  <button type="button" class="bg-primary text-white text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="heroCheckInBtn" onclick="recordEmployeeAttendancePunch('check_in')">Check In</button>
+  <button type="button" class="bg-surface border border-outline-variant text-on-surface text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="heroCheckOutBtn" onclick="recordEmployeeAttendancePunch('check_out')" disabled>Check Out</button>
+</div>
 <div id="homeBreakPanel" class="z-10 w-full mt-4 rounded-xl bg-surface/90 border border-outline-variant/50 p-4 hidden">
-  <div class="flex items-center justify-between gap-3"><div><p id="homeBreakTitle" class="text-body-md font-semibold text-on-surface">Break timer</p><p id="homeBreakSub" class="text-label-sm text-on-surface-variant mt-1">Use this when you start your shift break.</p></div><span id="homeBreakCountdown" class="text-title-lg font-bold tabular-nums text-primary">—</span></div>
-  <button id="homeBreakBtn" type="button" class="w-full mt-3 rounded-lg bg-primary text-white font-semibold py-3" onclick="toggleEmployeeBreak()">Start Break</button>
+  <div class="flex items-center justify-between gap-3"><div><p id="homeBreakTitle" class="text-body-md font-semibold text-on-surface">Breaks</p><p id="homeBreakSub" class="text-label-sm text-on-surface-variant mt-1">Start and end breaks as needed during your shift.</p></div><span id="homeBreakCountdown" class="text-title-lg font-bold tabular-nums text-primary">00:00</span></div>
+  <button id="homeBreakBtn" type="button" class="w-full mt-3 rounded-lg bg-primary text-white font-semibold py-3 disabled:opacity-40 disabled:cursor-not-allowed" onclick="toggleEmployeeBreak()" disabled>Start Break</button>
 </div>
 </div>
 <!-- Quick Stats -->
@@ -496,8 +499,9 @@ body { display:block !important; min-height:100dvh; overflow-x:hidden; }
 <p class="text-label-sm font-label-sm text-on-surface-variant font-semibold mt-0.5" id="ringSub">Not checked in</p>
 </div>
 </div>
-<div class="mt-5 flex items-center gap-2">
-<button class="bg-primary text-white text-body-lg font-body-lg font-bold rounded-lg px-7 py-3 shadow-sm hover:bg-primary-container transition-colors" id="attCheckBtn" onclick="toggleCheckIn()">Check In</button>
+<div class="mt-5 grid grid-cols-2 gap-3 w-full">
+<button type="button" class="bg-primary text-white text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="attCheckInBtn" onclick="recordEmployeeAttendancePunch('check_in')">Check In</button>
+<button type="button" class="bg-surface border border-outline-variant text-on-surface text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="attCheckOutBtn" onclick="recordEmployeeAttendancePunch('check_out')" disabled>Check Out</button>
 </div>
 </div>
 <div class="bento-card" id="todayAttendanceEvents"><p class="text-body-md text-on-surface-variant text-center py-3">Loading today’s attendance…</p></div>
