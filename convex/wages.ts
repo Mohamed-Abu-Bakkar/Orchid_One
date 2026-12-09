@@ -1,7 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireAdmin, requireRole, requireOrganizationAdmin } from "./lib/auth";
-import { calculateShiftWorkBuckets } from "./attendanceTimePolicy";
+import { calculateShiftWorkBuckets, getShiftWindow } from "./attendanceTimePolicy";
 
 const componentCategory = v.union(v.literal("earning"), v.literal("deduction"));
 const compensationLine = v.object({
@@ -252,9 +252,10 @@ export const hourlyAdminData = query({
       const shiftId = assignments.length === 1 ? assignments[0].shiftId : assignments.length === 0 ? employee.defaultShiftId : null;
       const shift = shiftId ? await ctx.db.get(shiftId) : null;
       const validShift = assignments.length <= 1 && shift && shift.organizationId === user.organizationId && shift.isActive &&
-        shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute > shift.startMinute && shift.endMinute <= 1440;
-      const shiftStartAt = validShift ? dateStartUtc(workDate, org.timezone) + shift.startMinute * 60000 : undefined;
-      const shiftEndAt = validShift ? dateStartUtc(workDate, org.timezone) + shift.endMinute * 60000 : undefined;
+        shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute >= 0 && shift.endMinute < 1440 && shift.startMinute !== shift.endMinute;
+      const shiftWindow = validShift ? getShiftWindow(dateStartUtc(workDate, org.timezone), shift.startMinute, shift.endMinute) : null;
+      const shiftStartAt = shiftWindow?.startAt;
+      const shiftEndAt = shiftWindow?.endAt;
       const buckets = !incomplete && !pendingPunchReview
         ? calculateShiftWorkBuckets(dayEvents, shiftStartAt, shiftEndAt)
         : { regularMinutes: 0 };
@@ -274,6 +275,7 @@ export const hourlyAdminData = query({
         shiftName: validShift ? shift.name : null,
         shiftStartMinute: validShift ? shift.startMinute : null,
         shiftEndMinute: validShift ? shift.endMinute : null,
+        shiftOvernight: shiftWindow?.isOvernight ?? false,
         maxRegularMinutes: validShift ? buckets.regularMinutes : 0,
         shiftIssue: assignments.length > 1 ? "Multiple shifts assigned" : !validShift ? "No valid shift assigned" : null,
         incomplete, pendingPunchReview, approvedOvertimeMinutes, pendingOvertimeMinutes, overtimeRequestCount: dayOvertimeRequests.length,
@@ -336,21 +338,20 @@ export const submitHourlyReview = mutation({
     if (!employee || employee.organizationId !== user.organizationId || employee.employmentType !== "hourly" || employee.status !== "active") throw new Error("ACTIVE_HOURLY_EMPLOYEE_REQUIRED");
     const org = await ctx.db.get(user.organizationId);
     if (!org) throw new Error("ORGANIZATION_NOT_FOUND");
-    const start = dateStartUtc(args.workDate, org.timezone);
-    const next = dateStartUtc(new Date(Date.parse(args.workDate + "T00:00:00Z") + 86400000).toISOString().slice(0,10), org.timezone);
-    const events = await ctx.db.query("attendanceEvents").withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", start).lt("receivedAt", next)).collect();
-    if (!events.length || events.some(event => event.reviewStatus === "pending")) throw new Error("ATTENDANCE_MISSING_OR_PENDING_REVIEW");
-    events.sort((a,b) => a.receivedAt - b.receivedAt);
     const assignments = await ctx.db.query("shiftAssignments")
       .withIndex("by_employee_date", q => q.eq("employeeId", employee._id).eq("workDate", args.workDate)).collect();
     if (assignments.length > 1) throw new Error("MULTIPLE_SHIFT_ASSIGNMENTS");
     const shiftId = assignments[0]?.shiftId ?? employee.defaultShiftId;
     const shift = shiftId ? await ctx.db.get(shiftId) : null;
     const validShift = shift && shift.organizationId === employee.organizationId && shift.isActive &&
-      shift.endMinute > shift.startMinute && shift.startMinute >= 0 && shift.endMinute <= 1440;
+      shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute >= 0 && shift.endMinute < 1440 &&
+      shift.startMinute !== shift.endMinute;
     if (!validShift) throw new Error("VALID_SHIFT_REQUIRED_FOR_HOURLY_REVIEW");
-    const shiftStartAt = dateStartUtc(args.workDate, org.timezone) + (shift.startMinute * 60000);
-    const shiftEndAt = dateStartUtc(args.workDate, org.timezone) + (shift.endMinute * 60000);
+    const { startAt: shiftStartAt, endAt: shiftEndAt } = getShiftWindow(dateStartUtc(args.workDate, org.timezone), shift.startMinute, shift.endMinute);
+    const eventWindowStart = dateStartUtc(args.workDate, org.timezone);
+    const events = await ctx.db.query("attendanceEvents").withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", eventWindowStart).lt("receivedAt", shiftEndAt)).collect();
+    if (!events.length || events.some(event => event.reviewStatus === "pending")) throw new Error("ATTENDANCE_MISSING_OR_PENDING_REVIEW");
+    events.sort((a,b) => a.receivedAt - b.receivedAt);
     const buckets = calculateShiftWorkBuckets(events, shiftStartAt, shiftEndAt);
     const recordedBreakMinutes = buckets.breakMinutes;
     const recordedWorkMinutes = buckets.totalWorkMinutes - recordedBreakMinutes;
