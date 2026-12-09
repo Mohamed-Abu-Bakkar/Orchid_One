@@ -255,7 +255,9 @@ export const hourlyAdminData = query({
         shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute > shift.startMinute && shift.endMinute <= 1440;
       const shiftStartAt = validShift ? dateStartUtc(workDate, org.timezone) + shift.startMinute * 60000 : undefined;
       const shiftEndAt = validShift ? dateStartUtc(workDate, org.timezone) + shift.endMinute * 60000 : undefined;
-      const buckets = calculateShiftWorkBuckets(dayEvents, shiftStartAt, shiftEndAt);
+      const buckets = !incomplete && !pendingPunchReview
+        ? calculateShiftWorkBuckets(dayEvents, shiftStartAt, shiftEndAt)
+        : { regularMinutes: 0 };
       const review = reviewMap.get(key);
       const dayOvertimeRequests = overtimeMap.get(key) ?? [];
       const approvedOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + (request.approvedMinutes ?? 0), 0);
