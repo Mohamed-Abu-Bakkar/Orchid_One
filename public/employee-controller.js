@@ -934,19 +934,19 @@
         }
       });
       const breakStartedAt = breakActive ? openBreakStartedAt : null;
-      const breakEnabled = checkedIn && !pendingReview;
+      const breakEnabled = checkedIn && !pendingReview && (breakActive || completedBreakCount === 0);
       window.__orchidBreakState = { active: breakActive, startedAt: breakStartedAt, completedBreakCount, completedBreakMs, enabled: breakEnabled };
       if (breakPanel) breakPanel.classList.toggle("hidden", !(checkedIn && !pendingReview));
       if (breakButton) {
         breakButton.disabled = !breakEnabled;
-        breakButton.textContent = breakActive ? "End Break · Return to Work" : "Start Break";
+        breakButton.textContent = breakActive ? "End Break · Return to Work" : completedBreakCount ? "Break Completed Today" : "Start Break";
       }
-      if (breakTitle) breakTitle.textContent = breakActive ? "Break in progress" : "Take a break";
+      if (breakTitle) breakTitle.textContent = breakActive ? "Break in progress" : completedBreakCount ? "Break completed" : "Take your break";
       if (breakSub) breakSub.textContent = breakActive
         ? "Your break is being recorded. End it when you are ready to resume work."
         : completedBreakCount
-          ? completedBreakCount + (completedBreakCount === 1 ? " break completed today" : " breaks completed today") + " · You can start another break whenever needed."
-          : "You can start and end multiple breaks during your shift.";
+          ? "Your break has ended. Another break cannot be started today."
+          : "You can take one break during your shift. End it when you are ready to resume work.";
       const updateBreakCountdown = () => {
         if (!breakCountdown) return;
         const elapsed = completedBreakMs + (breakActive && breakStartedAt ? Math.max(0, Date.now() - breakStartedAt) : 0);
@@ -1576,7 +1576,10 @@
   window.loadDailyEmployeeFeedback = loadDailyEmployeeFeedback;
   window.toggleEmployeeBreak = async () => {
     const state = window.__orchidBreakState;
-    if (!state?.enabled) { window.toast?.("A configured shift break is not available right now."); return; }
+    if (!state?.enabled) {
+      window.toast?.(state?.completedBreakCount ? "Your break has already been used today." : "A break is not available right now.");
+      return;
+    }
     const eventType = state.active ? "break_end" : "break_start";
     if (!navigator.geolocation) { window.toast?.("Location services are not available on this device."); return; }
     const button = document.getElementById("homeBreakBtn");
