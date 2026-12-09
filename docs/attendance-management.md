@@ -25,6 +25,9 @@ The admin Attendance page reads attendance records from the organization's Conve
 - A failed geofence event remains visible as an exception; it is not silently discarded.
 - Existing review decisions are reflected in the register.
 - The employee portal uses the existing GPS punch mutation, shows all assigned shifts for the day, excludes pending/rejected punches from its elapsed-time display, and applies the punch-blocking rules documented below.
+- Employee check-in and check-out are separate side-by-side actions. Check-in is enabled when no session is active; check-out becomes enabled after an accepted check-in and remains disabled while a break is open or a punch is pending review.
+- Employees may start and end multiple breaks in one attendance session. Break duration configured on a shift is informational and does not cap or disable later break cycles. There is no pause action; an active break is ended explicitly before work resumes or checkout is allowed.
+- Break time is accumulated from each completed break interval and the currently open interval; working-time display excludes those intervals.
 - The register uses server-received timestamps and the organization's configured timezone for day grouping.
 
 ## Deliberately not calculated yet
@@ -48,6 +51,9 @@ Before enabling those calculations, confirm:
 - More than 31 days: reject with a clear range limit.
 - More than 5,000 events: show the truncation warning and allow narrower filters.
 - Check-in/check-out/break events: display in chronological event history.
+- Employee portal: check-in is enabled before a session; check-out is enabled only after accepted check-in and disabled during an active break.
+- Multiple breaks: allow repeated break-start/break-end pairs in one session, reject nested break starts and checkout before ending the active break.
+- Break allowance: reaching the shift's configured break-minute target does not disable another break; no pause control is exposed.
 - Geofence failures: remain visible with review state and accuracy.
 - Cross-organization employee IDs: reject.
 - Supervisor and superadmin: may view the organization register; employee role cannot.
