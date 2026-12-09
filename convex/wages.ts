@@ -285,7 +285,7 @@ export const hourlyAdminData = query({
       const shiftId = assignments.length === 1 ? assignments[0].shiftId : assignments.length === 0 ? employee.defaultShiftId : null;
       const shift = shiftId ? await ctx.db.get(shiftId) : null;
       const validShift = assignments.length <= 1 && shift && shift.organizationId === user.organizationId && shift.isActive &&
-        shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute >= 0 && shift.endMinute < 1440 && shift.startMinute !== shift.endMinute;
+        shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute >= 0 && shift.endMinute <= 1440 && shift.startMinute !== shift.endMinute;
       const shiftWindow = validShift ? getShiftWindow(dateStartUtc(workDate, org.timezone), shift.startMinute, shift.endMinute) : null;
       const shiftStartAt = shiftWindow?.startAt;
       const shiftEndAt = shiftWindow?.endAt;
