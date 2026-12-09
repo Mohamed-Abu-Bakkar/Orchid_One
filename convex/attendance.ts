@@ -163,7 +163,6 @@ export const recordPunch = mutation({
       new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt)) === localToday &&
       (event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved")
     );
-    const activeSession = Boolean(latestToday && latestToday.eventType !== "check_out");
     const lastEventType = latestToday?.eventType as "check_in" | "check_out" | "break_start" | "break_end" | undefined;
     if (!canTransitionAttendanceEvent(lastEventType, args.eventType)) {
       if (args.eventType === "check_in") throw new Error("ALREADY_CHECKED_IN");
