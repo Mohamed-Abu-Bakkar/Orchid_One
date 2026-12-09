@@ -9,6 +9,12 @@ crons.interval(
   internal.attendance.autoCheckoutAtDayEnd,
   {},
 );
+crons.interval(
+  "expire unconfirmed overtime requests",
+  { hours: 1 },
+  internal.overtime.expireUnconfirmedRequests,
+  {},
+);
 crons.daily(
   "generate due recurring work",
   { hourUTC: 0, minuteUTC: 15 },
