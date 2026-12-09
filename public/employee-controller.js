@@ -855,7 +855,7 @@
       const pendingReview = todayRawEvents.some(event => event.reviewStatus === "pending");
       const todayEvents = todayRawEvents.filter(event => event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved").sort((x, y) => (x.receivedAt || x.clientTimestamp) - (y.receivedAt || y.clientTimestamp));
       const latestToday = todayEvents[todayEvents.length - 1];
-      const formatAttendanceDate = value => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "2-digit", month: "short", year: "numeric" }).format(value);
+      const formatAttendanceDate = value => new Intl.DateTimeFormat("en-IN", { timeZone, weekday: "long", day: "2-digit", month: "short", year: "numeric" }).format(value);
       const formatPunchTime = value => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
       const eventLabel = type => ({ check_in: "Checked in", check_out: "Checked out", break_start: "Break started", break_end: "Break ended" }[type] || String(type || "Attendance"));
       text("#attDateLabel", formatAttendanceDate(new Date()));
