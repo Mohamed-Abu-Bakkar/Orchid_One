@@ -2,7 +2,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { requireIdentity, requireRole } from "./lib/auth";
-import { getOrganizationWorkDate, shouldBlockAttendancePunch } from "./attendancePolicy";
+import { canTransitionAttendanceEvent, getOrganizationWorkDate, shouldBlockAttendancePunch } from "./attendancePolicy";
 import { calculateShiftWorkBuckets } from "./attendanceTimePolicy";
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -164,10 +164,14 @@ export const recordPunch = mutation({
       (event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved")
     );
     const activeSession = Boolean(latestToday && latestToday.eventType !== "check_out");
-    if (args.eventType === "check_in" && activeSession) throw new Error("ALREADY_CHECKED_IN");
-    if (args.eventType === "break_start" && (!activeSession || latestToday?.eventType === "break_start")) throw new Error("BREAK_NOT_AVAILABLE");
-    if (args.eventType === "break_end" && latestToday?.eventType !== "break_start") throw new Error("NO_ACTIVE_BREAK");
-    if (args.eventType === "check_out" && (!activeSession || latestToday?.eventType === "break_start")) throw new Error(latestToday?.eventType === "break_start" ? "END_BREAK_BEFORE_CHECKOUT" : "NOT_CHECKED_IN");
+    const lastEventType = latestToday?.eventType as "check_in" | "check_out" | "break_start" | "break_end" | undefined;
+    if (!canTransitionAttendanceEvent(lastEventType, args.eventType)) {
+      if (args.eventType === "check_in") throw new Error("ALREADY_CHECKED_IN");
+      if (args.eventType === "break_start") throw new Error("BREAK_NOT_AVAILABLE");
+      if (args.eventType === "break_end") throw new Error("NO_ACTIVE_BREAK");
+      if (args.eventType === "check_out" && lastEventType === "break_start") throw new Error("END_BREAK_BEFORE_CHECKOUT");
+      throw new Error("NOT_CHECKED_IN");
+    }
 
     const distance = locationType === "physical"
       ? distanceMeters(location.latitude, location.longitude, args.latitude!, args.longitude!)
