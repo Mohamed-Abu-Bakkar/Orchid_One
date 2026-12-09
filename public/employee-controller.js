@@ -921,38 +921,36 @@
       const breakSub = document.getElementById("homeBreakSub");
       const breakCountdown = document.getElementById("homeBreakCountdown");
       const breakActive = checkedIn && latestToday?.eventType === "break_start";
-      const breakDurationMs = Math.max(0, Number(shift?.breakMinutes) || 0) * 60000;
       let completedBreakMs = 0;
+      let completedBreakCount = 0;
       let openBreakStartedAt = null;
       todayEvents.forEach(event => {
         const eventAt = Number(event.receivedAt || event.clientTimestamp);
         if (event.eventType === "break_start" && openBreakStartedAt === null) openBreakStartedAt = eventAt;
         if (event.eventType === "break_end" && openBreakStartedAt !== null) {
           completedBreakMs += Math.max(0, eventAt - openBreakStartedAt);
+          completedBreakCount += 1;
           openBreakStartedAt = null;
         }
       });
       const breakStartedAt = breakActive ? openBreakStartedAt : null;
-      const elapsedActiveBreakMs = breakActive && breakStartedAt ? Math.max(0, Date.now() - breakStartedAt) : 0;
-      const remainingBreakMs = Math.max(0, breakDurationMs - completedBreakMs - elapsedActiveBreakMs);
-      const breakEnabled = checkedIn && breakDurationMs > 0 && !pendingReview && (breakActive || remainingBreakMs > 0);
-      window.__orchidBreakState = { active: breakActive, startedAt: breakStartedAt, durationMs: breakDurationMs, remainingMs: remainingBreakMs, enabled: breakEnabled };
-      if (breakPanel) breakPanel.classList.toggle("hidden", !(checkedIn && breakDurationMs > 0 && !pendingReview));
+      const breakEnabled = checkedIn && !pendingReview;
+      window.__orchidBreakState = { active: breakActive, startedAt: breakStartedAt, completedBreakCount, completedBreakMs, enabled: breakEnabled };
+      if (breakPanel) breakPanel.classList.toggle("hidden", !(checkedIn && !pendingReview));
       if (breakButton) {
         breakButton.disabled = !breakEnabled;
-        breakButton.textContent = breakActive ? "End Break · Return to Work" : remainingBreakMs > 0 ? "Start Break" : "Break Used";
+        breakButton.textContent = breakActive ? "End Break · Return to Work" : "Start Break";
       }
-      if (breakTitle) breakTitle.textContent = breakActive ? "You are on break" : remainingBreakMs > 0 ? "Break countdown" : "Daily break allowance used";
+      if (breakTitle) breakTitle.textContent = breakActive ? "Break in progress" : "Take a break";
       if (breakSub) breakSub.textContent = breakActive
-        ? "Your remaining break time is counting down."
-        : remainingBreakMs > 0
-          ? "Remaining break allowance for today · " + Math.ceil(remainingBreakMs / 60000) + " minutes"
-          : "Your unused break allowance expires at the end of today.";
+        ? "Your break is being recorded. End it when you are ready to resume work."
+        : completedBreakCount
+          ? completedBreakCount + (completedBreakCount === 1 ? " break completed today" : " breaks completed today") + " · You can start another break whenever needed."
+          : "You can start and end multiple breaks during your shift.";
       const updateBreakCountdown = () => {
         if (!breakCountdown) return;
-        const remaining = Math.max(0, breakDurationMs - completedBreakMs - (breakActive && breakStartedAt ? Date.now() - breakStartedAt : 0));
-        breakCountdown.textContent = String(Math.floor(remaining / 60000)).padStart(2, "0") + ":" + String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0");
-        if (remaining === 0 && breakActive && breakSub) breakSub.textContent = "Break time is over. End break to return to work.";
+        const elapsed = completedBreakMs + (breakActive && breakStartedAt ? Math.max(0, Date.now() - breakStartedAt) : 0);
+        breakCountdown.textContent = String(Math.floor(elapsed / 60000)).padStart(2, "0") + ":" + String(Math.floor((elapsed % 60000) / 1000)).padStart(2, "0");
       };
       if (window.__orchidBreakTimer) clearInterval(window.__orchidBreakTimer);
       updateBreakCountdown();
@@ -1608,7 +1606,8 @@
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
   };
 
-  window.toggleCheckIn = () => {
+  window.recordEmployeeAttendancePunch = (eventType) => {
+    if (eventType !== "check_in" && eventType !== "check_out") return;
     const workspace = window.__orchidWorkspace;
     const events = workspace?.attendance ?? [];
     const timeZone = workspace?.timeZone || "Asia/Kolkata";
@@ -1617,14 +1616,17 @@
       if (!event.receivedAt) return event.workDate === localDate;
       return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(event.receivedAt)) === localDate;
     });
-    const latest = todaysEvents[0];
-    if (latest?.reviewStatus === "pending") { window.toast?.("Attendance is awaiting supervisor or admin review."); return; }
-
+    const hasPendingReview = todaysEvents.some(event => event.reviewStatus === "pending");
+    if (hasPendingReview) { window.toast?.("Attendance is awaiting supervisor or admin review."); return; }
     const latestAccepted = todaysEvents.find(event =>
       event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved"
     );
-    const eventType = latestAccepted && latestAccepted.eventType !== "check_out" ? "check_out" : "check_in";
-    const isRemote = window.__orchidWorkspace?.location?.locationType === "remote";
+    const sessionActive = Boolean(latestAccepted && latestAccepted.eventType !== "check_out");
+    const onBreak = sessionActive && latestAccepted?.eventType === "break_start";
+    if (eventType === "check_in" && sessionActive) { window.toast?.("You are already checked in."); return; }
+    if (eventType === "check_out" && !sessionActive) { window.toast?.("Check in before checking out."); return; }
+    if (eventType === "check_out" && onBreak) { window.toast?.("End your break before checking out."); return; }
+    const isRemote = workspace?.location?.locationType === "remote";
 
     // Shift warnings are advisory: employees may still confirm an out-of-shift check-in.
     if (eventType === "check_in") {
