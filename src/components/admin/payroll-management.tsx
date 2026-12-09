@@ -46,27 +46,21 @@ export function PayrollManagement(){
 
 
 function formatHours(minutes?:number){if(typeof minutes!=="number"||minutes<=0)return "0h 00m";const h=Math.floor(minutes/60),m=minutes%60;return h+"h "+String(m).padStart(2,"0")+"m";}
+function money(paise?:number){return typeof paise==="number"?new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(paise/100):"—";}
+function groupedLines(lines:any[]=[]){const groups=new Map<string,{minutes:number;amountPaise:number;ratePaise:number;multiplier:number}>();for(const line of lines){const multiplier=line.multiplier??1;const key=[line.ratePaise,multiplier].join(":");const current=groups.get(key)??{minutes:0,amountPaise:0,ratePaise:line.ratePaise,multiplier};current.minutes+=line.minutes;current.amountPaise+=line.amountPaise;groups.set(key,current);}return [...groups.values()];}
 function PayrollTimeBreakdown({record}:{record:any}){
- const snapshot=record.calculationSnapshot??{};
- const isHourly=record.employmentType==="hourly";
- const isDaily=record.employmentType==="daily";
- return <div className="rounded-lg border border-[#ece7f0] bg-[#fcfbfd] px-4 py-3 my-1">
-  <div className="flex flex-wrap items-center justify-between gap-2 mb-2"><strong className="text-xs text-[#4b2852]">Work & pay breakdown</strong><span className="text-[11px] text-[#82758a]">{isHourly?"Attendance-based hourly calculation":isDaily?"Verified daily attendance":"Fixed monthly compensation"}</span></div>
-  {isHourly?<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-   <div><span className="block text-[10px] uppercase tracking-wide text-[#8b8191]">Regular hours</span><strong className="text-sm">{formatHours(snapshot.regularMinutes)}</strong></div>
-   <div><span className="block text-[10px] uppercase tracking-wide text-[#8b8191]">Approved overtime</span><strong className="text-sm">{formatHours(snapshot.overtimeMinutes)}</strong></div>
-   <div><span className="block text-[10px] uppercase tracking-wide text-[#8b8191]">Break duration</span><strong className="text-sm">{formatHours(snapshot.breakMinutes)}</strong></div>
-   <div><span className="block text-[10px] uppercase tracking-wide text-[#8b8191]">Payable total</span><strong className="text-sm">{formatHours(record.payableMinutes)}</strong></div>
-  </div>:isDaily?<div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-   <div><span className="block text-[10px] uppercase tracking-wide text-[#8b8191]">Payable days</span><strong className="text-sm">{record.payableDays??0} days</strong></div>
-   <div><span className="block text-[10px] uppercase tracking-wide text-[#8b8191]">Recorded work time</span><strong className="text-sm">{formatHours(snapshot.attendanceWorkMinutes)}</strong></div>
-   <div><span className="block text-[10px] uppercase tracking-wide text-[#8b8191]">Break duration</span><strong className="text-sm">{formatHours(snapshot.attendanceBreakMinutes)}</strong></div>
-  </div>:<div className="text-xs text-[#6f6577]">Monthly salary and configured earnings are used. Hourly attendance is not used to prorate this salary.</div>}
-  {isHourly&&<p className="text-[11px] text-[#82758a] mt-2">Regular pay uses verified work intervals within the assigned shift. Breaks are excluded; overtime is included only when approved.</p>}
-  {isDaily&&<p className="text-[11px] text-[#82758a] mt-2">Daily wage is calculated by completed verified attendance days; partial-day proration is not applied.</p>}
- </div>;
+ const snapshot=record.calculationSnapshot??{};const isHourly=record.employmentType==="hourly";const isDaily=record.employmentType==="daily";
+ if(isHourly){const regular=groupedLines(snapshot.regularLines??[]);const overtime=groupedLines(snapshot.overtimeLines??[]);return <div className="my-2 rounded-xl border border-[#e8e1ee] bg-[#fbf9fc] p-4">
+  <div className="mb-3 flex items-center justify-between gap-3"><strong className="text-sm text-[#382342]">Earnings calculation</strong><span className="text-xs text-[#766b7d]">Attendance-based</span></div>
+  <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><div><span className="block text-[11px] text-[#82758a]">Regular work</span><strong className="text-base">{formatHours(snapshot.regularMinutes)}</strong></div><div><span className="block text-[11px] text-[#82758a]">Approved overtime</span><strong className="text-base">{formatHours(snapshot.overtimeMinutes)}</strong></div><div><span className="block text-[11px] text-[#82758a]">Break time</span><strong className="text-base">{formatHours(snapshot.breakMinutes)}</strong></div><div><span className="block text-[11px] text-[#82758a]">Total payable</span><strong className="text-base">{formatHours(record.payableMinutes)}</strong></div></div>
+  <div className="overflow-hidden rounded-lg border border-[#e9e3ed] bg-white"><div className="grid grid-cols-[1fr_auto] gap-3 border-b border-[#eee9f1] px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-[#84798a]"><span>Pay calculation</span><span>Amount</span></div>
+   {regular.length===0?<div className="px-3 py-2 text-sm text-[#82758a]">No regular payable hours</div>:regular.map((line,i)=><div key={"r"+i} className="grid grid-cols-[1fr_auto] gap-3 border-b border-[#f0edf2] px-3 py-2 text-sm"><div><strong className="block text-[#34283d]">Regular work</strong><span className="text-xs text-[#7d7283]">{formatHours(line.minutes)} × {money(line.ratePaise)}/hr</span></div><strong className="self-center text-[#34283d]">{money(line.amountPaise)}</strong></div>)}
+   {overtime.map((line,i)=><div key={"o"+i} className="grid grid-cols-[1fr_auto] gap-3 border-b border-[#f0edf2] px-3 py-2 text-sm"><div><strong className="block text-[#34283d]">Approved overtime{line.multiplier!==1?" · "+line.multiplier+"×":""}</strong><span className="text-xs text-[#7d7283]">{formatHours(line.minutes)} × {money(line.ratePaise)}/hr{line.multiplier!==1?" × "+line.multiplier:""}</span></div><strong className="self-center text-[#34283d]">{money(line.amountPaise)}</strong></div>)}
+   <div className="flex items-center justify-between gap-3 bg-[#f7f3f9] px-3 py-3"><strong className="text-sm text-[#382342]">Gross earnings</strong><strong className="text-base text-[#382342]">{money(record.grossPaise)}</strong></div></div>
+  <p className="mt-2 text-xs text-[#82758a]">Breaks are excluded from regular payable time. Overtime is included only after approval.</p></div>;}
+ if(isDaily)return <div className="my-2 rounded-xl border border-[#e8e1ee] bg-[#fbf9fc] p-4"><div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div><span className="block text-[11px] text-[#82758a]">Payable days</span><strong>{record.payableDays??0} days</strong></div><div><span className="block text-[11px] text-[#82758a]">Recorded work</span><strong>{formatHours(snapshot.attendanceWorkMinutes)}</strong></div><div><span className="block text-[11px] text-[#82758a]">Break time</span><strong>{formatHours(snapshot.attendanceBreakMinutes)}</strong></div></div></div>;
+ return <div className="my-2 rounded-xl border border-[#e8e1ee] bg-[#fbf9fc] p-4"><div className="flex items-center justify-between gap-3"><span className="text-sm text-[#766b7d]">Fixed monthly compensation</span><strong>{money(record.grossPaise)}</strong></div></div>;
 }
-
 function DraftAdjustment({recordId}:{recordId:any}){
  const add=useMutation(api.payroll.addDraftAdjustment);
  const [category,setCategory]=useState<"earning"|"deduction">("deduction");
