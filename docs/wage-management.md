@@ -23,7 +23,7 @@
 
 ### Overtime
 - At checkout, verified attendance is compared with the assigned shift end for hourly employees. Extra minutes are calculated from actual post-shift work intervals minus overlapping breaks.
-- Automatically detected overtime is first placed in `awaiting_employee_confirmation`. The employee can confirm or decline it in My Requests. Confirmation moves it to the supervisor review queue; decline records a decision and excludes it from payroll.
+- Automatically detected overtime is first placed in `awaiting_employee_confirmation` and shown in the employee My Requests screen with a 7-day response deadline. Confirmation moves it to the supervisor review queue; decline records a decision and excludes it from payroll. If the employee does not respond within 7 days, the request expires automatically and is never shown in the management approval queue.
 - Manual employee-submitted overtime minutes are disabled so requests cannot bypass attendance validation.
 - Superadmin approves or rejects. Rejection requires a note.
 - Approved minutes cannot exceed requested/detected minutes. Superadmin may reduce the approved minutes.
