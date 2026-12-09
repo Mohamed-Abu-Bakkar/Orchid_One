@@ -26,10 +26,10 @@ export function HourlyWorkforce(){
           {hourly.rows.map(row=>{
             const values=hourInputs[String(row.employeeId)+":"+row.workDate] ?? {regular:"",overtime:"",reason:""};
             const reviewId=String(row.review?._id ?? "");
-            const shiftTime = (minute:number|null) => minute===null ? "—" : String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
+            const shiftTime = (minute:number|null) => minute===null ? "—" : minute===1440 ? "24:00" : String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
             const maxRegularHours = (row.maxRegularMinutes/60).toFixed(2);
             return <tr key={String(row.employeeId)+":"+row.workDate}>
-              <td><strong>{row.employeeName}</strong><small>{row.employeeCode} · {row.workDate}</small><small className={row.shiftIssue?"text-amber-700":"text-tertiary"}>{row.shiftName ? row.shiftName+" · "+shiftTime(row.shiftStartMinute)+"–"+shiftTime(row.shiftEndMinute) : row.shiftIssue ?? "Shift unavailable"}</small></td>
+              <td><strong>{row.employeeName}</strong><small>{row.employeeCode} · {row.workDate}</small><small className={row.shiftIssue?"text-amber-700":"text-tertiary"}>{row.shiftName ? row.shiftName+" · "+shiftTime(row.shiftStartMinute)+"–"+shiftTime(row.shiftEndMinute)+(row.shiftOvernight?" (+1 day)":"") : row.shiftIssue ?? "Shift unavailable"}</small></td>
               <td>{row.firstCheckInAt?new Date(row.firstCheckInAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"—"}</td>
               <td>{row.lastCheckOutAt?new Date(row.lastCheckOutAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"—"}</td>
               <td>{Math.floor(row.attendanceMinutes/60)}h {row.attendanceMinutes%60}m</td>
