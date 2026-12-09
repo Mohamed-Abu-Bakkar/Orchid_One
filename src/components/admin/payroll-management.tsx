@@ -82,7 +82,8 @@ function PayrollTimeBreakdown({record}:{record:any}){
     {typeof record.payableMinutes==="number"&&record.payableMinutes>0?<><strong style={{color:"var(--text-primary)"}}>Payable time</strong> {formatHours(record.payableMinutes)} <span>· Detailed regular/overtime split unavailable for this saved draft.</span></>:<span>Attendance breakdown unavailable for this saved draft. Regenerate the draft to capture verified hours and rates.</span>}
    </div>;
   }
-  const regularLineMinutes=regularLines.reduce((sum,line)=>sum+line.minutes,0);\n  const regularMinutes=regularLineMinutes>0?regularLineMinutes:(typeof snapshot.regularMinutes==="number"?snapshot.regularMinutes:0);
+  const regularLineMinutes=regularLines.reduce((sum,line)=>sum+line.minutes,0);
+  const regularMinutes=regularLineMinutes>0?regularLineMinutes:(typeof snapshot.regularMinutes==="number"?snapshot.regularMinutes:0);
   const overtimeLineMinutes=overtimeLines.reduce((sum,line)=>sum+line.minutes,0);\n  const overtimeMinutes=overtimeLineMinutes>0?overtimeLineMinutes:(typeof snapshot.overtimeMinutes==="number"?snapshot.overtimeMinutes:0);
   const breakMinutes=typeof snapshot.breakMinutes==="number"?snapshot.breakMinutes:undefined;
   return <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"6px 18px",padding:"8px 10px",fontSize:12,color:"var(--text-secondary)",background:"var(--surface-subtle, #faf9fb)",borderTop:"1px solid var(--border-subtle, #eee)"}}>
