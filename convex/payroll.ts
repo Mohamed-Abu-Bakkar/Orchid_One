@@ -153,6 +153,8 @@ export const generatePeriod = mutation({
       const deductions: {label:string;amountPaise:number;reason?:string}[] = [];
       let gross = 0, overtimePaise = 0, ratePaise = 0, payableUnits = 0, payableMinutes = 0, payableDays = 0;
       let regularMinutes = 0, overtimeMinutes = 0, breakMinutes = 0, attendanceWorkMinutes = 0, attendanceBreakMinutes = 0;
+      const regularLines: {workDate:string;minutes:number;ratePaise:number;amountPaise:number}[] = [];
+      const overtimeLines: {workDate:string;minutes:number;ratePaise:number;multiplier:number;amountPaise:number}[] = [];
       if (employee.employmentType === "permanent") {
         const configs = await ctx.db.query("employeeCompensation").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id).lte("effectiveFrom", args.toDate)).order("desc").collect();
         const config = configs.find(c => c.organizationId === user.organizationId);
@@ -220,6 +222,7 @@ export const generatePeriod = mutation({
           regularMinutes += mins;
           breakMinutes += intervals.breaks.reduce((sum, pause) => sum + Math.max(0, Math.floor((pause.end - pause.start) / 60000)), 0);
           const regularAmount = money(mins * rate.amountPaise / 60);
+          regularLines.push({ workDate: day.workDate, minutes: mins, ratePaise: rate.amountPaise, amountPaise: regularAmount });
           gross += regularAmount;
           if (regularAmount > 0) earnings.push({ label: "Regular hours · " + day.workDate, amountPaise: regularAmount });
           ratePaise = rate.amountPaise;
@@ -231,7 +234,9 @@ export const generatePeriod = mutation({
           const applicableRate = rates.find(r => r.organizationId === user.organizationId && r.employmentType === "hourly" && r.effectiveFrom <= request.workDate && (!r.effectiveTo || r.effectiveTo >= request.workDate));
           const overtimeRate = request.rateSnapshotPaise ?? applicableRate?.amountPaise;
           if (!overtimeRate || overtimeRate <= 0) throw new Error("HOURLY_OVERTIME_RATE_NOT_CONFIGURED:" + employee.employeeCode + ":" + request.workDate);
-          const amount = money(mins * overtimeRate / 60 * (request.appliedMultiplier ?? 1));
+          const multiplier = request.appliedMultiplier ?? 1;
+          const amount = money(mins * overtimeRate / 60 * multiplier);
+          overtimeLines.push({ workDate: request.workDate, minutes: mins, ratePaise: overtimeRate, multiplier, amountPaise: amount });
           overtimePaise += amount;
           overtimeMinutes += mins;
           if (amount > 0) earnings.push({ label: "Approved overtime · " + request.workDate, amountPaise: amount });
@@ -247,7 +252,7 @@ export const generatePeriod = mutation({
       const wageEmploymentType = employee.employmentType === "permanent" ? "monthly" : employee.employmentType === "hourly" || employee.employmentType === "daily" ? employee.employmentType : null;
       if (!wageEmploymentType) continue;
       const payslipNumber = "ORC-" + args.toDate.replaceAll("-","") + "-" + employee.employeeCode;
-      const snapshot = { regularMinutes, overtimeMinutes, breakMinutes, attendanceWorkMinutes, attendanceBreakMinutes, employeeCode: employee.employeeCode, employeeName: [employee.firstName,employee.lastName].filter(Boolean).join(" "), departmentId: employee.departmentId, employmentType: employee.employmentType, period: { fromDate: args.fromDate, toDate: args.toDate }, earnings, deductions, grossPaise: gross, overtimePaise, deductionTotalPaise: deductionTotal, netPaise: net, payableUnits, payableMinutes, payableDays, generatedAt: Date.now(), ruleVersion: "orchid-payroll-v2", notes: employee.employmentType === "daily" ? "Each completed verified attendance day with payable minutes is counted as one daily unit. Partial-day proration is not applied." : employee.employmentType === "permanent" ? "Monthly salary is not prorated for joining, exit, unpaid leave or absence in this release." : "Regular hours are calculated from verified attendance, excluding breaks and capped at the scheduled shift end; post-shift time is paid only through approved overtime requests." };
+      const snapshot = { regularMinutes, overtimeMinutes, breakMinutes, attendanceWorkMinutes, attendanceBreakMinutes, regularLines, overtimeLines, employeeCode: employee.employeeCode, employeeName: [employee.firstName,employee.lastName].filter(Boolean).join(" "), departmentId: employee.departmentId, employmentType: employee.employmentType, period: { fromDate: args.fromDate, toDate: args.toDate }, earnings, deductions, grossPaise: gross, overtimePaise, deductionTotalPaise: deductionTotal, netPaise: net, payableUnits, payableMinutes, payableDays, generatedAt: Date.now(), ruleVersion: "orchid-payroll-v2", notes: employee.employmentType === "daily" ? "Each completed verified attendance day with payable minutes is counted as one daily unit. Partial-day proration is not applied." : employee.employmentType === "permanent" ? "Monthly salary is not prorated for joining, exit, unpaid leave or absence in this release." : "Regular hours are calculated from verified attendance, excluding breaks and capped at the scheduled shift end; post-shift time is paid only through approved overtime requests." };
       await ctx.db.insert("wageRecords", { organizationId: user.organizationId, wagePeriodId: periodId, employeeId: employee._id, employmentType: wageEmploymentType, payableUnits, ratePaise, grossPaise: gross, overtimePaise, adjustmentPaise: 0, totalPaise: net, earnings, deductions, payableMinutes, payableDays, payslipNumber, calculationSnapshot: snapshot, calculationVersion: "orchid-payroll-v2", status: "draft", createdAt: Date.now() });
             totalGross += gross; totalDeductions += deductionTotal; totalNet += net; employeeCount++;
     }
