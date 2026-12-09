@@ -42,15 +42,16 @@ export function shouldBlockAttendancePunch(
 }
 
 /**
- * Attendance sessions support any number of break cycles. A break must be
- * ended before another break or checkout can be recorded.
+ * Each attendance session permits one break. Once that break is ended,
+ * another break cannot be started during the same organization workday.
  */
 export function canTransitionAttendanceEvent(
   lastEventType: AttendanceEventType | undefined,
   nextEventType: AttendanceEventType,
+  hasCompletedBreak = false,
 ): boolean {
   if (nextEventType === "check_in") return !lastEventType || lastEventType === "check_out";
   if (nextEventType === "check_out") return Boolean(lastEventType && lastEventType !== "check_out" && lastEventType !== "break_start");
-  if (nextEventType === "break_start") return Boolean(lastEventType && lastEventType !== "check_out" && lastEventType !== "break_start");
+  if (nextEventType === "break_start") return Boolean(lastEventType && lastEventType !== "check_out" && lastEventType !== "break_start" && !hasCompletedBreak);
   return lastEventType === "break_start";
 }
