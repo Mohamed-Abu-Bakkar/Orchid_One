@@ -321,3 +321,10 @@
 .leave-request-filters button.active span{background:var(--primary-light);color:var(--primary)}
 @media(max-width:1000px){.leave-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.leave-overview-columns{grid-template-columns:1fr}}
 @media(max-width:640px){.leave-overview-heading{align-items:stretch;flex-direction:column}.leave-overview-heading .btn{justify-content:center}.leave-overview-grid{gap:8px}.leave-overview-card{padding:12px}.leave-overview-value{font-size:23px}.leave-policy-snapshot{grid-template-columns:1fr}.leave-overview-request{align-items:flex-start;flex-direction:column}.leave-overview-request-status{justify-items:start}.leave-request-filters{width:100%}.leave-request-filters button{flex:1;justify-content:center;padding-inline:6px}}
+
+/* Monthly leave approval overview controls */
+.leave-overview-actions{display:flex;align-items:flex-end;gap:10px}
+.leave-overview-actions .employee-status-filter{width:180px}
+.leave-overview-actions .employee-status-filter .input{width:100%;height:40px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text-primary)}
+.leave-overview-grid-monthly{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:640px){.leave-overview-actions{align-items:stretch;flex-direction:column}.leave-overview-actions .employee-status-filter{width:100%}.leave-overview-grid-monthly{grid-template-columns:1fr}}
