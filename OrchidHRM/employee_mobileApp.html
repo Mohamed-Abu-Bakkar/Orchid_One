@@ -990,13 +990,13 @@ Submit Request
 <div>
 <p class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider mb-2">Work</p>
 <div class="bento-card p-0 overflow-hidden">
-<div class="more-item" onclick="toast('Attendance opens')">
+<div class="more-item" onclick="openAtt()">
 <span class="more-ic bg-secondary-fixed text-secondary"><span class="material-symbols-outlined">fingerprint</span></span>
 <span class="flex flex-col flex-1 min-w-0"><span class="text-body-md font-body-md font-medium text-on-surface">Attendance</span><span class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">Check in, shift and history</span></span>
 <span class="material-symbols-outlined text-on-surface-variant flex-shrink-0 text-[18px]">chevron_right</span>
 </div>
 <div class="h-px bg-outline-variant/30 mx-4"></div>
-<div class="more-item" onclick="toast('Working hours opens')">
+<div class="more-item" onclick="openWorkingHours()">
 <span class="more-ic bg-[#e6f4ea] text-[#1E8E4E]"><span class="material-symbols-outlined">schedule</span></span>
 <span class="flex flex-col flex-1 min-w-0"><span class="text-body-md font-body-md font-medium text-on-surface">Working Hours</span><span class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">Weekly and monthly hours</span></span>
 <span class="material-symbols-outlined text-on-surface-variant flex-shrink-0 text-[18px]">chevron_right</span>
@@ -1599,103 +1599,144 @@ Submit Request
         let employeeHoursView = 'week';
         function renderHours() {
             const workspace = window.__orchidWorkspace;
-            const attendance = workspace?.performance?.attendanceDays || [];
             const timeZone = workspace?.timeZone || 'Asia/Kolkata';
-            const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
+            const now = Date.now();
+            const dateKey = value => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(value));
+            const today = dateKey(now);
             const parseDate = value => new Date(value + 'T00:00:00Z');
             const addDays = (value, days) => {
                 const date = parseDate(value);
                 date.setUTCDate(date.getUTCDate() + days);
                 return date.toISOString().slice(0, 10);
             };
-            const yesterday = addDays(today, -1);
-            const duration = value => {
-                const minutes = Math.max(0, Number(value) || 0);
+            const dateLabel = (value, options = { day: '2-digit', month: 'short' }) =>
+                new Intl.DateTimeFormat('en-IN', { ...options, timeZone: 'UTC' }).format(parseDate(value));
+            const clock = value => value
+                ? new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone }).format(new Date(value))
+                : '—';
+            const duration = milliseconds => {
+                const minutes = Math.max(0, Math.floor((Number(milliseconds) || 0) / 60000));
                 return Math.floor(minutes / 60) + 'h ' + String(minutes % 60).padStart(2, '0') + 'm';
             };
-            const clock = value => value
-                ? new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(value))
-                : '—';
-            const dateLabel = (value, options = { day: '2-digit', month: 'short' }) => {
-                const date = parseDate(value);
-                return Number.isNaN(date.getTime())
-                    ? value
-                    : new Intl.DateTimeFormat('en-IN', { ...options, timeZone: 'UTC' }).format(date);
-            };
-
-            // Only completed, finalized attendance is eligible for this report.
-            // Today's records and records without a checkout are intentionally excluded.
-            const finalizedAttendance = attendance.filter(day =>
-                day.workDate <= yesterday &&
-                day.lastCheckOutAt != null &&
-                Number(day.lastCheckOutAt) > 0 &&
-                ['present', 'late'].includes(day.status)
+            const attendance = Array.isArray(workspace?.attendance) ? workspace.attendance : [];
+            const accepted = attendance.filter(event =>
+                event.locationType === 'remote' || event.geofencePassed === true || event.reviewStatus === 'approved'
             );
-            const attendanceByDate = new Map(finalizedAttendance.map(day => [day.workDate, day]));
+            const pendingEvents = attendance.filter(event => event.reviewStatus === 'pending');
+            const byDate = new Map();
+            accepted.forEach(event => {
+                const at = Number(event.receivedAt || event.clientTimestamp);
+                if (!Number.isFinite(at) || at <= 0) return;
+                const key = /^\d{4}-\d{2}-\d{2}$/.test(event.workDate || '') ? event.workDate : dateKey(at);
+                if (!byDate.has(key)) byDate.set(key, []);
+                byDate.get(key).push({ ...event, _at: at });
+            });
 
-            const weekStartDate = parseDate(today);
-            weekStartDate.setUTCDate(weekStartDate.getUTCDate() - ((weekStartDate.getUTCDay() + 6) % 7));
-            const weekStart = weekStartDate.toISOString().slice(0, 10);
-            const weekEnd = addDays(weekStart, 6);
-            const periodStart = employeeHoursView === 'week'
-                ? weekStart
-                : today.slice(0, 7) + '-01';
-            const periodEnd = employeeHoursView === 'week'
-                ? (weekEnd < yesterday ? weekEnd : yesterday)
-                : yesterday;
+            const days = new Map();
+            byDate.forEach((events, key) => {
+                events.sort((x, y) => x._at - y._at);
+                let workStart = null, breakStart = null, workMs = 0, breakMs = 0;
+                let firstIn = null, lastOut = null, lastEvent = null;
+                events.forEach(event => {
+                    lastEvent = event;
+                    if (event.eventType === 'check_in') {
+                        if (firstIn == null) firstIn = event._at;
+                        if (workStart == null) workStart = event._at;
+                    } else if (event.eventType === 'break_start') {
+                        if (workStart != null) {
+                            workMs += Math.max(0, event._at - workStart);
+                            workStart = null;
+                        }
+                        if (breakStart == null) breakStart = event._at;
+                    } else if (event.eventType === 'break_end') {
+                        if (breakStart != null) {
+                            breakMs += Math.max(0, event._at - breakStart);
+                            breakStart = null;
+                        }
+                        workStart = event._at;
+                    } else if (event.eventType === 'check_out') {
+                        if (workStart != null) {
+                            workMs += Math.max(0, event._at - workStart);
+                            workStart = null;
+                        }
+                        if (breakStart != null) {
+                            breakMs += Math.max(0, event._at - breakStart);
+                            breakStart = null;
+                        }
+                        lastOut = event._at;
+                    }
+                });
+                if (key === today) {
+                    if (workStart != null) workMs += Math.max(0, now - workStart);
+                    if (breakStart != null) breakMs += Math.max(0, now - breakStart);
+                }
+                days.set(key, { workMs, breakMs, firstIn, lastOut, lastEvent, eventCount: events.length, ongoing: key === today && ['check_in', 'break_end', 'break_start'].includes(lastEvent?.eventType) });
+            });
+
+            const todayDate = parseDate(today);
+            const monday = new Date(todayDate);
+            monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+            const weekStart = monday.toISOString().slice(0, 10);
+            const periodStart = employeeHoursView === 'week' ? weekStart : today.slice(0, 7) + '-01';
+            const periodEnd = today;
             const periodDates = [];
-            for (let date = periodStart; date <= periodEnd; date = addDays(date, 1)) {
-                periodDates.push(date);
-            }
-
-            const rows = finalizedAttendance
-                .filter(day => day.workDate >= periodStart && day.workDate <= periodEnd)
-                .sort((a, b) => b.workDate.localeCompare(a.workDate));
+            for (let date = periodStart; date <= periodEnd; date = addDays(date, 1)) periodDates.push(date);
+            const rows = periodDates.filter(date => days.has(date)).reverse().map(date => ({ date, ...days.get(date) }));
             const totals = rows.reduce((sum, day) => {
-                sum.work += Math.max(0, Number(day.payableMinutes) || 0);
-                sum.break += Math.max(0, Number(day.breakMinutes) || 0);
+                sum.work += day.workMs;
+                sum.break += day.breakMs;
                 return sum;
             }, { work: 0, break: 0 });
-
-            const title = document.getElementById('hoursRangeTitle');
-            const label = document.getElementById('hoursWeekLabel');
-            if (title) title.textContent = employeeHoursView === 'week' ? 'This week' : 'This month';
-            if (label) {
-                label.textContent = periodEnd < periodStart
-                    ? 'No finalized days yet'
-                    : dateLabel(periodStart) + ' – ' + dateLabel(periodEnd) + ' · through yesterday';
-            }
             const total = document.getElementById('hoursTotal');
             if (total) total.textContent = duration(totals.work);
             const breaks = document.getElementById('hoursBreakTotal');
             if (breaks) breaks.textContent = duration(totals.break);
+            const title = document.getElementById('hoursRangeTitle');
+            if (title) title.textContent = employeeHoursView === 'week' ? 'Your week' : 'Your month';
+            const label = document.getElementById('hoursWeekLabel');
+            if (label) label.textContent = dateLabel(periodStart) + ' – ' + dateLabel(periodEnd);
+            const verifiedCount = document.getElementById('hoursVerifiedCount');
+            if (verifiedCount) verifiedCount.textContent = rows.length + (rows.length === 1 ? ' day with verified punches' : ' days with verified punches');
+            const pendingCount = document.getElementById('hoursPendingCount');
+            if (pendingCount) pendingCount.textContent = pendingEvents.length + (pendingEvents.length === 1 ? ' pending' : ' pending');
 
             const bars = document.getElementById('weekBars');
             const barLabels = document.getElementById('weekBarLabels');
             if (bars) {
-                const values = periodDates.map(date => Number(attendanceByDate.get(date)?.payableMinutes) || 0);
-                const max = Math.max(480, ...values);
                 bars.replaceChildren();
-                periodDates.forEach((date, index) => {
-                    const bar = document.createElement('div');
-                    bar.className = 'bar' + (values[index] > 0 ? ' main' : '');
-                    bar.style.height = (values[index] > 0 ? Math.max(4, values[index] / max * 100) : 0) + '%';
-                    bar.style.flex = '1';
-                    bar.style.minWidth = employeeHoursView === 'month' ? '3px' : '0';
-                    bar.title = dateLabel(date, { weekday: 'short', day: '2-digit', month: 'short' }) + ' · ' + duration(values[index]);
-                    bars.append(bar);
+                let chartItems;
+                if (employeeHoursView === 'week') {
+                    chartItems = periodDates.map(date => ({ label: dateLabel(date, { weekday: 'short' }), value: days.get(date)?.workMs || 0, date }));
+                } else {
+                    chartItems = Array.from({ length: Math.ceil(periodDates.length / 7) }, (_, index) => {
+                        const slice = periodDates.slice(index * 7, index * 7 + 7);
+                        return { label: 'W' + (index + 1), value: slice.reduce((sum, date) => sum + (days.get(date)?.workMs || 0), 0), date: slice[0] };
+                    });
+                }
+                const max = Math.max(8 * 60 * 60 * 1000, ...chartItems.map(item => item.value));
+                chartItems.forEach(item => {
+                    const column = document.createElement('div');
+                    column.className = 'flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-2';
+                    const track = document.createElement('div');
+                    track.className = 'w-full max-w-8 flex-1 rounded-t-lg bg-[#f1eaf3] flex items-end overflow-hidden';
+                    const fill = document.createElement('div');
+                    fill.className = 'w-full rounded-t-lg';
+                    fill.style.height = item.value > 0 ? Math.max(4, item.value / max * 100) + '%' : '0%';
+                    fill.style.background = '#75437d';
+                    track.append(fill);
+                    column.append(track);
+                    bars.append(column);
+                    item._column = column;
                 });
             }
-            if (barLabels) {
+            if (barLabels && bars) {
                 barLabels.replaceChildren();
-                const labels = employeeHoursView === 'week'
-                    ? periodDates.map(date => dateLabel(date, { weekday: 'short' }))
-                    : periodDates.filter((date, index) => index === 0 || (index + 1) % 5 === 0 || index === periodDates.length - 1)
-                        .map(date => dateLabel(date, { day: 'numeric' }));
-                labels.forEach(value => {
+                [...bars.children].forEach((column, index) => {
                     const item = document.createElement('span');
-                    item.className = 'text-label-sm font-label-sm text-on-surface-variant';
-                    item.textContent = value;
+                    item.className = 'flex-1 text-center text-[10px] text-on-surface-variant';
+                    item.textContent = employeeHoursView === 'week'
+                        ? dateLabel(periodDates[index], { weekday: 'short' })
+                        : 'W' + (index + 1);
                     barLabels.append(item);
                 });
             }
@@ -1704,37 +1745,51 @@ Submit Request
             if (daily) {
                 daily.replaceChildren();
                 if (!rows.length) {
-                    const message = document.createElement('p');
-                    message.className = 'text-body-md text-on-surface-variant text-center py-8';
-                    message.textContent = 'No finalized checkout records are available for this period.';
-                    daily.append(message);
+                    const empty = document.createElement('div');
+                    empty.className = 'px-4 py-10 text-center';
+                    const icon = document.createElement('span');
+                    icon.className = 'material-symbols-outlined text-3xl text-on-surface-variant';
+                    icon.textContent = 'event_busy';
+                    const heading = document.createElement('p');
+                    heading.className = 'text-sm font-semibold text-on-surface mt-2';
+                    heading.textContent = 'No verified hours yet';
+                    const detail = document.createElement('p');
+                    detail.className = 'text-xs text-on-surface-variant mt-1';
+                    detail.textContent = 'Your accepted attendance sessions will appear here.';
+                    empty.append(icon, heading, detail);
+                    daily.append(empty);
                 }
                 rows.forEach(record => {
                     const row = document.createElement('div');
-                    row.className = 'flex items-center justify-between gap-3 px-4 py-3 border-b border-outline-variant/30';
+                    row.className = 'flex items-center gap-3 px-4 py-3.5 border-b border-outline-variant/30 last:border-0';
+                    const dayIcon = document.createElement('div');
+                    dayIcon.className = 'w-10 h-10 rounded-xl bg-[#f3eaf5] text-primary flex items-center justify-center flex-shrink-0';
+                    const icon = document.createElement('span');
+                    icon.className = 'material-symbols-outlined';
+                    icon.textContent = record.ongoing ? 'timelapse' : 'event_available';
+                    dayIcon.append(icon);
                     const copy = document.createElement('div');
-                    copy.className = 'flex flex-col flex-1 min-w-0';
+                    copy.className = 'flex-1 min-w-0';
                     const date = document.createElement('p');
-                    date.className = 'text-body-md font-medium text-on-surface';
-                    date.textContent = dateLabel(record.workDate, { weekday: 'short', day: '2-digit', month: 'short' });
+                    date.className = 'text-sm font-semibold text-on-surface';
+                    date.textContent = dateLabel(record.date, { weekday: 'short', day: '2-digit', month: 'short' });
                     const times = document.createElement('p');
-                    times.className = 'text-label-sm text-on-surface-variant mt-0.5';
-                    times.textContent = 'In ' + clock(record.firstCheckInAt) + ' · Out ' + clock(record.lastCheckOutAt);
+                    times.className = 'text-xs text-on-surface-variant mt-0.5';
+                    times.textContent = 'In ' + clock(record.firstIn) + ' · ' + (record.ongoing ? 'In progress' : 'Out ' + clock(record.lastOut));
                     copy.append(date, times);
                     const metrics = document.createElement('div');
-                    metrics.className = 'flex flex-col items-end flex-shrink-0';
+                    metrics.className = 'text-right flex-shrink-0';
                     const worked = document.createElement('p');
-                    worked.className = 'text-body-md font-medium text-on-surface';
-                    worked.textContent = duration(record.payableMinutes);
+                    worked.className = 'text-sm font-bold text-on-surface tabular-nums';
+                    worked.textContent = duration(record.workMs);
                     const breakLine = document.createElement('p');
-                    breakLine.className = 'text-label-sm text-on-surface-variant';
-                    breakLine.textContent = 'Break ' + duration(record.breakMinutes);
+                    breakLine.className = 'text-[11px] text-on-surface-variant mt-0.5';
+                    breakLine.textContent = 'Break ' + duration(record.breakMs);
                     metrics.append(worked, breakLine);
-                    row.append(copy, metrics);
+                    row.append(dayIcon, copy, metrics);
                     daily.append(row);
                 });
             }
-
             document.querySelectorAll('#hoursSeg button').forEach(button => {
                 const active = button.dataset.view === employeeHoursView;
                 button.classList.toggle('bg-surface', active);
@@ -1742,6 +1797,7 @@ Submit Request
                 button.classList.toggle('text-primary', active);
                 button.classList.toggle('font-semibold', active);
                 button.classList.toggle('text-on-surface-variant', !active);
+                button.setAttribute('aria-selected', active ? 'true' : 'false');
                 button.onclick = () => {
                     employeeHoursView = button.dataset.view === 'month' ? 'month' : 'week';
                     renderHours();
