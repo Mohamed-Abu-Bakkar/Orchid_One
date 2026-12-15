@@ -865,14 +865,68 @@
       const attendanceEventsNode = document.getElementById("todayAttendanceEvents");
       if (attendanceEventsNode) {
         attendanceEventsNode.replaceChildren();
-        const heading = document.createElement("p"); heading.className = "text-body-md font-body-md font-semibold text-on-surface mb-2"; heading.textContent = "Today’s attendance events"; attendanceEventsNode.append(heading);
-        if (!todayEvents.length) { const note=document.createElement("p"); note.className="text-label-sm text-on-surface-variant py-3"; note.textContent="No accepted attendance punches recorded today."; attendanceEventsNode.append(note); }
-        else todayEvents.forEach(event => {
-          const row = document.createElement("div"); row.className = "flex items-center justify-between gap-3 py-2 border-t border-outline-variant/30";
-          const label = document.createElement("p"); label.className = "text-body-md font-body-md text-on-surface"; label.textContent = eventLabel(event.eventType);
-          const time = document.createElement("p"); time.className = "text-label-sm font-label-sm text-on-surface-variant tabular-nums"; time.textContent = formatPunchTime(event.receivedAt || event.clientTimestamp);
-          row.append(label, time); attendanceEventsNode.append(row);
-        });
+        attendanceEventsNode.className = "rounded-2xl border border-outline-variant/40 bg-white p-4 shadow-sm";
+        const headingRow = document.createElement("div");
+        headingRow.className = "flex items-center justify-between gap-3 mb-3";
+        const heading = document.createElement("div");
+        const headingTitle = document.createElement("p");
+        headingTitle.className = "text-sm font-semibold text-on-surface";
+        headingTitle.textContent = "Today's activity";
+        const headingSub = document.createElement("p");
+        headingSub.className = "text-xs text-on-surface-variant mt-0.5";
+        headingSub.textContent = todayEvents.length ? todayEvents.length + " accepted attendance events" : "Your attendance timeline";
+        heading.append(headingTitle, headingSub);
+        const dayBadge = document.createElement("span");
+        dayBadge.className = "rounded-full bg-[#f3eaf5] text-primary px-2.5 py-1 text-[10px] font-semibold";
+        dayBadge.textContent = "Today";
+        headingRow.append(heading, dayBadge);
+        attendanceEventsNode.append(headingRow);
+        if (!todayEvents.length) {
+          const empty = document.createElement("div");
+          empty.className = "rounded-xl bg-surface-container-low px-4 py-6 text-center";
+          const icon = document.createElement("span");
+          icon.className = "material-symbols-outlined text-2xl text-on-surface-variant";
+          icon.textContent = "event_available";
+          const note = document.createElement("p");
+          note.className = "text-xs text-on-surface-variant mt-2";
+          note.textContent = "No accepted attendance punches recorded today.";
+          empty.append(icon, note);
+          attendanceEventsNode.append(empty);
+        } else {
+          const timeline = document.createElement("div");
+          timeline.className = "flex flex-col";
+          todayEvents.forEach((event, index) => {
+            const config = {
+              check_in: { icon: "login", tone: "bg-[#eaf5ee] text-[#207346]" },
+              check_out: { icon: "logout", tone: "bg-[#f3eaf5] text-primary" },
+              break_start: { icon: "coffee", tone: "bg-[#fff4e0] text-[#9a5b00]" },
+              break_end: { icon: "play_arrow", tone: "bg-[#eaf1fb] text-[#315b91]" }
+            }[event.eventType] || { icon: "schedule", tone: "bg-surface-container-low text-primary" };
+            const row = document.createElement("div");
+            row.className = "flex items-center gap-3 py-3" + (index < todayEvents.length - 1 ? " border-b border-outline-variant/30" : "");
+            const iconWrap = document.createElement("div");
+            iconWrap.className = "w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 " + config.tone;
+            const icon = document.createElement("span");
+            icon.className = "material-symbols-outlined text-[20px]";
+            icon.textContent = config.icon;
+            iconWrap.append(icon);
+            const copy = document.createElement("div");
+            copy.className = "flex-1 min-w-0";
+            const label = document.createElement("p");
+            label.className = "text-sm font-semibold text-on-surface";
+            label.textContent = eventLabel(event.eventType);
+            const detail = document.createElement("p");
+            detail.className = "text-xs text-on-surface-variant mt-0.5";
+            detail.textContent = event.locationType === "remote" ? "Remote attendance" : event.geofencePassed === true ? "Work location verified" : "Approved attendance";
+            copy.append(label, detail);
+            const time = document.createElement("p");
+            time.className = "text-sm font-semibold text-on-surface tabular-nums flex-shrink-0";
+            time.textContent = formatPunchTime(event.receivedAt || event.clientTimestamp);
+            row.append(iconWrap, copy, time);
+            timeline.append(row);
+          });
+          attendanceEventsNode.append(timeline);
+        }
       }
       const gpsTitle = document.getElementById("gpsStatusTitle"), gpsDetail = document.getElementById("gpsStatusDetail"), gpsBadge = document.getElementById("gpsStatusBadge");
       if (gpsTitle && gpsDetail && gpsBadge) {
