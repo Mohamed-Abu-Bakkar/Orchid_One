@@ -24,11 +24,11 @@ export function LeaveManagement(){
  const dateValue=(value:string)=>{const d=new Date(value+"T00:00:00");return Number.isNaN(d.getTime())?null:d;};
  const pendingRequests=requests.filter((r:any)=>r.status==="pending").sort((a:any,b:any)=>{
   const recommendationOrder=(a.supervisorRecommendation==="approved"?0:1)-(b.supervisorRecommendation==="approved"?0:1);if(recommendationOrder)return recommendationOrder;
-  const dateOrder=(dateValue(a.fromDate)?.getTime()??Number.MAX_SAFE_INTEGER)-(dateValue(b.fromDate)?.getTime()??Number.MAX_SAFE_INTEGER);if(dateOrder)return dateOrder;
+  const aDate=dateValue(a.fromDate),bDate=dateValue(b.fromDate),aPast=!aDate||aDate<today,bPast=!bDate||bDate<today;if(aPast!==bPast)return aPast?1:-1;const dateOrder=(aDate?.getTime()??Number.MAX_SAFE_INTEGER)-(bDate?.getTime()??Number.MAX_SAFE_INTEGER);if(dateOrder)return dateOrder;
   return (a.createdAt??a._creationTime??0)-(b.createdAt??b._creationTime??0);
  });
  const visibleRequests=requests.filter((r:any)=>{const term=requestSearch.trim().toLowerCase();const matchesText=!term||[r.employeeName,r.employeeCode,r.leaveTypeName,r.reason].join(" ").toLowerCase().includes(term);return matchesText&&(requestStatus==="all"||r.status===requestStatus);}).sort((a:any,b:any)=>{
-  const statusOrder=({pending:0,approved:1,rejected:2,cancelled:3} as Record<string,number>)[a.status]-({pending:0,approved:1,rejected:2,cancelled:3} as Record<string,number>)[b.status];if(statusOrder)return statusOrder;
+  const statusRanks:Record<string,number>={pending:0,approved:1,rejected:2,cancelled:3};const statusOrder=(statusRanks[a.status]??4)-(statusRanks[b.status]??4);if(statusOrder)return statusOrder;
   if(a.status==="pending"&&b.status==="pending")return pendingRequests.findIndex((r:any)=>r._id===a._id)-pendingRequests.findIndex((r:any)=>r._id===b._id);
   return (a.createdAt??a._creationTime??0)-(b.createdAt??b._creationTime??0);
  });
@@ -39,9 +39,7 @@ export function LeaveManagement(){
  return <section className="sec">
   <div className="page-head"><div><h2 className="t-h1" style={{fontSize:22}}>Leave management</h2><p className="sub">Configure work calendars, leave entitlements, holidays and request approvals.</p></div><label className="employee-status-filter"><span className="t-caption text-tertiary">Leave year</span><select className="input" value={year} onChange={e=>setYear(Number(e.target.value))}>{[todayYear-1,todayYear,todayYear+1].map(y=><option key={y}>{y}</option>)}</select></label></div>
   {notice&&<div className="orchid-notice" role="status">{notice}<button className="icon-btn icon-btn-sm" onClick={()=>setNotice("")}>×</button></div>}
-  <div className="kpi-grid">
-   {[["Total requests",requests.length,"All submitted requests"],["Awaiting review",pendingCount,"Requests needing action"],["Approved",approvedCount,"Approved requests"],["Rejected",rejectedCount,"Declined requests"]].map(([label,value,sub]:any)=><div className="kpi card" key={label}><span className="kpi-label">{label}</span><span className="kpi-val">{value}</span><span className="kpi-sub">{sub}</span></div>)}
-  </div>
+  
   <div className="row gap-2" role="tablist" aria-label="Leave management sections" style={{flexWrap:"wrap",marginTop:16,marginBottom:16}}>
    {[["overview","Overview"],["requests","Leave requests"],...((account.role === "superadmin" || account.role === "admin")?[["entitlements","Entitlements"],["configuration","Configuration"]]:[])].map(([id,label]:any)=><button key={id} type="button" role="tab" aria-selected={activeTab===id} className={activeTab===id?"btn btn-primary":"btn btn-outline"} onClick={()=>setActiveTab(id)}>{label}</button>)}
   </div>
