@@ -490,20 +490,21 @@ body { display:block !important; min-height:100dvh; overflow-x:hidden; }
 </div>
 <span id="gpsStatusBadge" class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant text-[10px] font-semibold flex-shrink-0">Not checked</span>
 </div>
-<!-- Circular control -->
-<div class="bento-card flex flex-col items-center">
-<div class="att-ring">
+<!-- Live attendance control -->
+<section class="rounded-2xl border border-outline-variant/40 bg-gradient-to-b from-white to-[#f8f2fa] p-5 shadow-sm">
+<div class="flex items-center justify-between gap-3 mb-4"><div><p class="text-sm font-semibold text-on-surface">Today's session</p><p class="text-xs text-on-surface-variant mt-0.5">Your live attendance status</p></div><span class="inline-flex items-center gap-1.5 rounded-full bg-[#eaf5ee] px-2.5 py-1 text-[10px] font-semibold text-[#207346]"><span class="w-1.5 h-1.5 rounded-full bg-[#26965a]"></span>Live tracking</span></div>
+<div class="flex justify-center"><div class="att-ring">
 <div class="ring-center">
 <p class="text-label-sm font-label-sm text-on-surface-variant">Working time</p>
 <p class="text-headline-lg-mobile font-headline-lg-mobile font-semibold text-primary font-tabular-nums mt-1" id="ringTime">0:00:00</p>
 <p class="text-label-sm font-label-sm text-on-surface-variant font-semibold mt-0.5" id="ringSub">Not checked in</p>
+</div></div></div>
+<div class="mt-5 grid grid-cols-2 gap-3">
+<button type="button" class="min-h-12 bg-primary text-white text-body-md font-semibold rounded-xl px-3 py-3 shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2" id="attCheckInBtn" onclick="recordEmployeeAttendancePunch('check_in')"><span class="material-symbols-outlined text-[19px]">login</span>Check In</button>
+<button type="button" class="min-h-12 bg-white border border-outline-variant text-on-surface text-body-md font-semibold rounded-xl px-3 py-3 shadow-sm hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2" id="attCheckOutBtn" onclick="recordEmployeeAttendancePunch('check_out')" disabled><span class="material-symbols-outlined text-[19px]">logout</span>Check Out</button>
 </div>
-</div>
-<div class="mt-5 grid grid-cols-2 gap-3 w-full">
-<button type="button" class="bg-primary text-white text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="attCheckInBtn" onclick="recordEmployeeAttendancePunch('check_in')">Check In</button>
-<button type="button" class="bg-surface border border-outline-variant text-on-surface text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="attCheckOutBtn" onclick="recordEmployeeAttendancePunch('check_out')" disabled>Check Out</button>
-</div>
-</div>
+<p class="text-[11px] text-on-surface-variant text-center mt-3">Location verification is applied when you record a punch.</p>
+</section>
 <div class="bento-card" id="todayAttendanceEvents"><p class="text-body-md text-on-surface-variant text-center py-3">Loading today’s attendance…</p></div>
 <!-- Shift info -->
 <div class="bento-card">
