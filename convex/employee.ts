@@ -196,7 +196,7 @@ export const myCalendarEvents = query({
       for (let year = startYear; year <= endYear; year++) {
         const date = year + "-" + birthdayMonthDay;
         const parsed = new Date(date + "T00:00:00Z");
-        if (parsed.toISOString?.().slice(0, 10) !== date || date < args.fromDate || date > args.toDate) continue;
+        if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || date < args.fromDate || date > args.toDate) continue;
         events.push({ id: "birthday-" + String(colleague._id) + "-" + year, type: "birthday", title: "Birthday · " + name, date, subtitle: colleague.departmentId === employee.departmentId ? "Your department" : "Orchid Flowers" });
       }
     }
