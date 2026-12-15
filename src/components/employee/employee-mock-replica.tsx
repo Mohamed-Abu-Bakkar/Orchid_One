@@ -15,6 +15,7 @@ export function EmployeeMockReplica() {
   const key=action.trim().split("(")[0];
   const arg=action.match(/\((?:'|")(.*?)(?:'|")\)/)?.[1];
   const screenMap:Record<string,Screen>={openDocs:"docsScreen",openAtt:"attScreen",openWorkingHours:"hoursScreen",openPayslips:"payScreen",openRequests:"reqScreen",openPerformance:"analyticsScreen",openNotifications:"notifScreen",openNewRequest:"newReqScreen",openHelpdesk:"helpScreen",openMore:"moreScreen",openPolicies:"polScreen",openPolicy:"polDetailScreen"};
+  if(key==="openCalendar"){window.location.assign("/employee/calendar");return}
   if(key==="goTo"&&arg){const next=arg as Screen;setScreen(next);setNavStack([next]);return}
   if(key==="pushScreen"&&arg){const next=arg as Screen;setScreen(next);setNavStack(stack=>[...stack,next]);return}
   if(screenMap[key]){const next=screenMap[key];setScreen(next);setNavStack(stack=>["openAtt","openRequests","openPerformance","openNotifications","openHelpdesk","openMore","openPolicies"].includes(key)?[next]:[...stack,next]);return}
@@ -1100,15 +1101,9 @@ Submit Request
 <span className="material-symbols-outlined text-on-surface-variant flex-shrink-0 text-[18px]">chevron_right</span>
 </div>
 <div className="h-px bg-outline-variant/30 mx-4"></div>
-<div className="more-item" data-action={"toast('Holiday calendar opens')"}>
+<div className="more-item" data-action={"openCalendar()"}>
 <span className="more-ic bg-[#e6f4ea] text-[#1E8E4E]"><span className="material-symbols-outlined">calendar_month</span></span>
 <span className="flex flex-col flex-1 min-w-0"><span className="text-body-md font-body-md font-medium text-on-surface">Holiday Calendar</span><span className="text-label-sm font-label-sm text-on-surface-variant mt-0.5">Public and festival holidays</span></span>
-<span className="material-symbols-outlined text-on-surface-variant flex-shrink-0 text-[18px]">chevron_right</span>
-</div>
-<div className="h-px bg-outline-variant/30 mx-4"></div>
-<div className="more-item" data-action={"toast('Events opens')"}>
-<span className="more-ic bg-[#fdf1e1] text-[#B26A00]"><span className="material-symbols-outlined">celebration</span></span>
-<span className="flex flex-col flex-1 min-w-0"><span className="text-body-md font-body-md font-medium text-on-surface">Company Events</span><span className="text-label-sm font-label-sm text-on-surface-variant mt-0.5">Celebrations and birthdays</span></span>
 <span className="material-symbols-outlined text-on-surface-variant flex-shrink-0 text-[18px]">chevron_right</span>
 </div>
 </div>

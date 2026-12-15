@@ -159,6 +159,55 @@ export const myWorkspace = query({
 });
 
 
+// Employee calendar feed: organization-scoped holidays, colleague birthdays and
+// published Muhurtham dates. Birthday dates are returned without birth years.
+export const myCalendarEvents = query({
+  args: { fromDate: v.string(), toDate: v.string() },
+  handler: async (ctx, args) => {
+    const user = await requireIdentity(ctx);
+    if (user.role !== "employee" || !user.employeeId) throw new Error("EMPLOYEE_ACCESS_REQUIRED");
+    if (!isValidRequestDate(args.fromDate) || !isValidRequestDate(args.toDate) || args.fromDate > args.toDate) throw new Error("INVALID_DATE_RANGE");
+    const rangeDays = (Date.parse(args.toDate + "T00:00:00Z") - Date.parse(args.fromDate + "T00:00:00Z")) / 86400000;
+    if (rangeDays > 62) throw new Error("CALENDAR_RANGE_TOO_LARGE");
+    const employee = await ctx.db.get(user.employeeId);
+    if (!employee || employee.organizationId !== user.organizationId || employee.status !== "active") return [];
+    const [holidays, colleagues, muhurthamDates] = await Promise.all([
+      ctx.db.query("holidays").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId)).collect(),
+      ctx.db.query("employees").withIndex("by_org_code", q => q.eq("organizationId", user.organizationId)).collect(),
+      ctx.db.query("muhurthamDates").withIndex("by_org_status_date", q => q.eq("organizationId", user.organizationId).eq("status", "published").gte("date", args.fromDate).lte("date", args.toDate)).order("asc").collect(),
+    ]);
+    const events: { id: string; type: "holiday" | "birthday" | "muhurtham"; title: string; date: string; endDate?: string; subtitle?: string }[] = [];
+    for (const holiday of holidays) {
+      if (holiday.locationId && holiday.locationId !== employee.locationId) continue;
+      const endDate = holiday.toDate ?? holiday.date;
+      if (holiday.date <= args.toDate && endDate >= args.fromDate) {
+        events.push({ id: String(holiday._id), type: "holiday", title: holiday.name, date: holiday.date, endDate, subtitle: holiday.locationId ? "Your work location" : "All locations" });
+      }
+    }
+    for (const colleague of colleagues) {
+      if (colleague.status !== "active" || !colleague.dateOfBirth) continue;
+      const birthdayMonthDay = colleague.dateOfBirth.slice(5, 10);
+      const first = colleague.firstName?.trim() ?? "";
+      const last = colleague.lastName?.trim() ?? "";
+      const name = [first, last].filter(Boolean).join(" ");
+      if (!name || !/^\\d{2}-\\d{2}$/.test(birthdayMonthDay)) continue;
+      const startYear = Number(args.fromDate.slice(0, 4));
+      const endYear = Number(args.toDate.slice(0, 4));
+      for (let year = startYear; year <= endYear; year++) {
+        const date = year + "-" + birthdayMonthDay;
+        const parsed = new Date(date + "T00:00:00Z");
+        if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || date < args.fromDate || date > args.toDate) continue;
+        events.push({ id: "birthday-" + String(colleague._id) + "-" + year, type: "birthday", title: "Birthday · " + name, date, subtitle: colleague.departmentId === employee.departmentId ? "Your department" : "Orchid Flowers" });
+      }
+    }
+    for (const item of muhurthamDates) {
+      events.push({ id: String(item._id), type: "muhurtham", title: "Muhurtham day", date: item.date, subtitle: item.notes?.trim() || "Published auspicious date" });
+    }
+    return events.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+  },
+});
+
+
 
 function isValidRequestDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
