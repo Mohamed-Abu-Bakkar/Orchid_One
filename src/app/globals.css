@@ -280,3 +280,44 @@
 .admin-error-diagnostics{width:min(100%,520px);margin:4px 0;padding:10px 12px;text-align:left;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
 .admin-error-diagnostics summary{cursor:pointer;color:var(--text-secondary);font-size:12px;font-weight:600}
 .admin-error-diagnostics code{display:block;margin-top:8px;overflow-wrap:anywhere;color:var(--text-primary);font-size:11px}
+
+/* Leave management: overview and prioritised approval workspace */
+.leave-overview{display:grid;gap:16px}
+.leave-overview-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:4px 2px 2px}
+.leave-overview-heading h3{margin:5px 0;font-size:20px;font-weight:750;color:var(--text-primary)}
+.leave-overview-heading p{margin:0}
+.leave-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.leave-overview-card{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-sm,0 1px 2px rgba(20,10,30,.04))}
+.leave-overview-card>div{display:grid;gap:6px;min-width:0}
+.leave-overview-label{font-size:10px;font-weight:700;letter-spacing:.045em;text-transform:uppercase;color:var(--text-tertiary)}
+.leave-overview-value{font-size:27px;line-height:1.15;font-weight:750;letter-spacing:-.04em;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.leave-overview-meta{font-size:11px;color:var(--text-tertiary)}
+.leave-overview-symbol{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:9px;background:var(--surface-secondary);color:var(--primary);font-size:16px;font-weight:800}
+.leave-overview-priority{border-color:color-mix(in srgb,var(--primary) 28%,var(--border));background:linear-gradient(135deg,var(--surface),var(--primary-light))}
+.leave-overview-priority .leave-overview-symbol{background:var(--primary);color:#fff}
+.leave-overview-columns{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:14px;align-items:start}
+.leave-overview-request{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--border)}
+.leave-overview-request:last-of-type{border-bottom:0}
+.leave-overview-request-main,.leave-overview-request-status{display:grid;gap:4px;min-width:0}
+.leave-overview-request-main strong,.leave-outlook-row strong{font-size:12px;color:var(--text-primary)}
+.leave-overview-request-main span,.leave-overview-request-main small,.leave-overview-request-status small,.leave-outlook-row span{font-size:10px;color:var(--text-tertiary)}
+.leave-overview-request-status{justify-items:end}
+.leave-overview-empty{display:grid;gap:5px;padding:20px 12px;text-align:center;color:var(--text-tertiary);font-size:11px}
+.leave-overview-empty strong{color:var(--text-primary);font-size:12px}
+.leave-outlook-highlight{display:grid;gap:5px;padding:12px;border-radius:9px;background:var(--surface-secondary)}
+.leave-outlook-highlight strong{font-size:16px;color:var(--text-primary)}
+.leave-outlook-highlight small{font-size:10px;color:var(--text-tertiary)}
+.leave-outlook-row{display:grid;gap:3px;padding:8px 2px;border-bottom:1px solid var(--border)}
+.leave-outlook-divider{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0 4px;border-top:1px solid var(--border);font-size:11px;color:var(--text-primary)}
+.leave-outlook-divider span{color:var(--primary);font-weight:750}
+.leave-policy-snapshot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.leave-policy-snapshot>div{display:grid;align-content:start;gap:6px;min-width:0}
+.leave-policy-snapshot strong{font-size:22px;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.leave-policy-snapshot small{font-size:10px;line-height:1.5;color:var(--text-tertiary);overflow-wrap:anywhere}
+.leave-request-filters{display:flex;flex-wrap:wrap;gap:5px;padding:4px;border:1px solid var(--border);border-radius:9px;background:var(--surface-secondary)}
+.leave-request-filters button{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:6px 10px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.leave-request-filters button.active{background:var(--surface);color:var(--text-primary);box-shadow:var(--shadow-sm,0 1px 2px rgba(20,10,30,.08))}
+.leave-request-filters button span{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--surface);color:var(--text-tertiary);font-size:10px;font-variant-numeric:tabular-nums}
+.leave-request-filters button.active span{background:var(--primary-light);color:var(--primary)}
+@media(max-width:1000px){.leave-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.leave-overview-columns{grid-template-columns:1fr}}
+@media(max-width:640px){.leave-overview-heading{align-items:stretch;flex-direction:column}.leave-overview-heading .btn{justify-content:center}.leave-overview-grid{gap:8px}.leave-overview-card{padding:12px}.leave-overview-value{font-size:23px}.leave-policy-snapshot{grid-template-columns:1fr}.leave-overview-request{align-items:flex-start;flex-direction:column}.leave-overview-request-status{justify-items:start}.leave-request-filters{width:100%}.leave-request-filters button{flex:1;justify-content:center;padding-inline:6px}}
