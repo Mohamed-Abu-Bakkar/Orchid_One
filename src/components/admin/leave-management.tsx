@@ -65,7 +65,7 @@ export function LeaveManagement(){
      {!onLeaveToday.length&&!upcomingLeaves.length&&<div className="leave-overview-empty"><span>No approved absences today or in the next 7 days.</span></div>}
     </div></section>
    </div>
-   <section className="panel"><div className="panel-head row"><b className="flex-1">Leave policy snapshot</b><button className="btn btn-outline btn-sm" onClick={()=>setActiveTab("configuration")}>Manage configuration</button></div><div className="panel-body leave-policy-snapshot">
+   <section className="panel"><div className="panel-head row"><b className="flex-1">Leave policy snapshot</b>{(account.role === "superadmin" || account.role === "admin")&&<button className="btn btn-outline btn-sm" onClick={()=>setActiveTab("configuration")}>Manage configuration</button>}</div><div className="panel-body leave-policy-snapshot">
     <div><span className="leave-overview-label">Active leave types</span><strong>{activeLeaveTypes.length}</strong><small>{activeLeaveTypes.map((t:any)=>t.name).join(" · ")||"No active leave types"}</small></div>
     <div><span className="leave-overview-label">Monthly accrual policies</span><strong>{monthlyLeaveTypes.length}</strong><small>{monthlyLeaveTypes.map((t:any)=>t.name+" · "+t.monthlyAccrual+"d/mo").join(" · ")||"No monthly accrual policies"}</small></div>
     <div><span className="leave-overview-label">Configured holidays</span><strong>{holidays.length}</strong><small>For the selected leave year</small></div>
