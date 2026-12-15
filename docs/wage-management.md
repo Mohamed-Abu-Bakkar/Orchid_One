@@ -13,7 +13,9 @@
 ### Hourly Workforce
 - Displays actual paired attendance and break evidence in the organization timezone.
 - Flags incomplete punch sequences and pending geofence review.
-- Regular hourly payable time is calculated automatically from complete, verified attendance events; breaks are excluded.
+- Regular hourly eligible time is calculated from complete, verified attendance events, clipped to the scheduled shift window, with overlapping breaks excluded. The calculated eligible minutes are stored on each supervisor review as the baseline.
+- Supervisors are prefilled with the full eligible regular time. A reduction requires a reason of at least five characters and is submitted as an exception; Admin/Superadmin must add an approval note before approving the reduced amount. Backend validation enforces this even if the client is bypassed.
+- Approved reviews retain the eligible maximum, supervisor-requested minutes, supervisor reason and Admin/Superadmin approval note. The UI shows the difference explicitly. Legacy reviews without an eligible-time snapshot remain readable and are not retroactively changed.
 - Regular payable time is capped at the scheduled shift window: early time before shift start and work after shift end are not included as regular hours. Late arrival reduces actual payable time; grace periods affect attendance classification only.
 - Post-shift work is calculated separately and contributes to payroll only after the existing employee-confirmation and supervisor/Superadmin overtime approval workflow.
 - Incomplete, pending-review, rejected, or exception attendance is excluded from automatic hourly payroll.
@@ -73,7 +75,9 @@
 - Configure hourly and daily rates with valid effective dates; reject wrong employment types, inactive employees, invalid amounts and duplicate effective dates.
 - Confirm hourly rate and multiplier are selected for the work date.
 - Confirm attendance pairing, breaks, incomplete punches and pending geofence events.
-- Confirm hourly regular payroll uses verified attendance directly and does not require a manual regular-hour review.
+- Confirm eligible regular minutes are calculated from verified attendance, clipped to shift boundaries and reduced by overlapping breaks.
+- Confirm supervisor submissions default to the full eligible minutes; any lower amount requires a documented reason and cannot be approved without an Admin/Superadmin note.
+- Confirm the backend rejects reductions without reasons, approval without an exception note, and approved minutes above the eligible maximum; audit logs retain the evidence.
 - Confirm regular hours are clipped to shift start/end, breaks are subtracted, and late arrivals reduce actual payable time.
 - Confirm verified checkout creates attendance-day summaries and auto-detects post-shift work after subtracting breaks.
 - Confirm the employee must confirm or decline detected overtime before it enters admin review.
