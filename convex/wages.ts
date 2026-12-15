@@ -313,7 +313,7 @@ export const hourlyAdminData = query({
         maxRegularMinutes: validShift ? buckets.regularMinutes : 0,
         shiftIssue: assignments.length > 1 ? "Multiple shifts assigned" : !validShift ? "No valid shift assigned" : null,
         incomplete, pendingPunchReview, approvedOvertimeMinutes, pendingOvertimeMinutes, overtimeRequestCount: dayOvertimeRequests.length,
-        review: review ? { _id: review._id, status: review.status, suggestedRegularMinutes: review.suggestedRegularMinutes, suggestedOvertimeMinutes: review.suggestedOvertimeMinutes, supervisorReason: review.supervisorReason, approvedRegularMinutes: review.approvedRegularMinutes, approvedOvertimeMinutes: review.approvedOvertimeMinutes, reviewerNote: review.reviewerNote } : null,
+        review: review ? { _id: review._id, status: review.status, maxEligibleRegularMinutes: review.maxEligibleRegularMinutes ?? null, suggestedRegularMinutes: review.suggestedRegularMinutes, suggestedOvertimeMinutes: review.suggestedOvertimeMinutes, supervisorReason: review.supervisorReason, approvedRegularMinutes: review.approvedRegularMinutes, approvedOvertimeMinutes: review.approvedOvertimeMinutes, reviewerNote: review.reviewerNote } : null,
         ratePaise: rate?.amountPaise ?? null, overtimeMultiplier: rate?.overtimeMultiplier ?? null,
         regularEarningsPaise: rate && review?.status === "approved" ? Math.round(regularMinutes * rate.amountPaise / 60) : null,
         overtimeEarningsPaise: rate ? dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + Math.round((request.approvedMinutes ?? 0) * (request.rateSnapshotPaise ?? rate.amountPaise) / 60 * (request.appliedMultiplier ?? 1)), 0) : null,
@@ -390,6 +390,8 @@ export const submitHourlyReview = mutation({
     const recordedBreakMinutes = buckets.breakMinutes;
     const recordedWorkMinutes = buckets.totalWorkMinutes - recordedBreakMinutes;
     if (args.regularMinutes > buckets.regularMinutes) throw new Error("REGULAR_HOURS_EXCEED_SCHEDULED_SHIFT");
+    const maxEligibleRegularMinutes = buckets.regularMinutes;
+    if (args.regularMinutes < maxEligibleRegularMinutes && args.reason.trim().length < 5) throw new Error("PAYABLE_HOURS_REDUCTION_REASON_REQUIRED");
     if (args.regularMinutes > recordedWorkMinutes) throw new Error("PAYABLE_HOURS_EXCEED_RECORDED_WORK");
     const applicableRate = await ctx.db.query("wageRates").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id).lte("effectiveFrom", args.workDate)).order("desc").first();
     if (!applicableRate || applicableRate.organizationId !== user.organizationId || applicableRate.employmentType !== "hourly" || (applicableRate.effectiveTo && applicableRate.effectiveTo < args.workDate)) throw new Error("HOURLY_RATE_NOT_CONFIGURED");
@@ -397,7 +399,7 @@ export const submitHourlyReview = mutation({
     if (prior?.status === "approved") throw new Error("HOURLY_REVIEW_ALREADY_APPROVED");
     if (prior) throw new Error("HOURLY_REVIEW_ALREADY_SUBMITTED");
     const now = Date.now();
-    const id = await ctx.db.insert("hourlyWageReviews", { organizationId: user.organizationId, employeeId: employee._id, workDate: args.workDate, recordedWorkMinutes, recordedBreakMinutes, suggestedRegularMinutes: args.regularMinutes, suggestedOvertimeMinutes: args.overtimeMinutes, supervisorReason: args.reason.trim(), status: "pending", submittedBy: user._id, submittedAt: now });
+    const id = await ctx.db.insert("hourlyWageReviews", { organizationId: user.organizationId, employeeId: employee._id, workDate: args.workDate, recordedWorkMinutes, recordedBreakMinutes, maxEligibleRegularMinutes, suggestedRegularMinutes: args.regularMinutes, suggestedOvertimeMinutes: args.overtimeMinutes, supervisorReason: args.reason.trim(), status: "pending", submittedBy: user._id, submittedAt: now });
     await ctx.db.insert("auditLogs", { organizationId: user.organizationId, actorUserId: user._id, action: "hourly_wage_review.submitted", entityType: "hourlyWageReview", entityId: String(id), metadata: { employeeCode: employee.employeeCode, workDate: args.workDate, regularMinutes: args.regularMinutes, overtimeMinutes: args.overtimeMinutes }, createdAt: now });
     return id;
   },
@@ -415,6 +417,9 @@ export const decideHourlyReview = mutation({
       const overtime = args.approvedOvertimeMinutes ?? 0;
       if (!Number.isSafeInteger(regular) || regular < 0 || !Number.isSafeInteger(overtime) || overtime < 0) throw new Error("INVALID_APPROVED_HOURS");
       if (regular + overtime > review.recordedWorkMinutes) throw new Error("PAYABLE_HOURS_EXCEED_RECORDED_WORK");
+      const maxEligible = review.maxEligibleRegularMinutes ?? review.suggestedRegularMinutes;
+      if (regular > maxEligible) throw new Error("APPROVED_HOURS_EXCEED_ELIGIBLE_REGULAR_TIME");
+      if (regular < maxEligible && (!args.note?.trim() || args.note.trim().length < 5)) throw new Error("ADMIN_EXCEPTION_APPROVAL_NOTE_REQUIRED");
       const employee = await ctx.db.get(review.employeeId);
       if (!employee || employee.organizationId !== user.organizationId || employee.employmentType !== "hourly") throw new Error("HOURLY_EMPLOYEE_NOT_FOUND");
       const rate = await ctx.db.query("wageRates").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id).lte("effectiveFrom", review.workDate)).order("desc").first();
@@ -425,7 +430,7 @@ export const decideHourlyReview = mutation({
       if (!args.note?.trim()) throw new Error("REJECTION_REASON_REQUIRED");
       await ctx.db.patch(review._id, { status: "rejected", reviewerNote: args.note.trim(), reviewedBy: user._id, reviewedAt: Date.now() });
     }
-    await ctx.db.insert("auditLogs", { organizationId: user.organizationId, actorUserId: user._id, action: args.decision === "approved" ? "hourly_wage_review.approved" : "hourly_wage_review.rejected", entityType: "hourlyWageReview", entityId: String(review._id), metadata: { approvedRegularMinutes: args.approvedRegularMinutes ?? review.suggestedRegularMinutes, approvedOvertimeMinutes: args.approvedOvertimeMinutes ?? 0, note: args.note?.trim() || null }, createdAt: Date.now() });
+    await ctx.db.insert("auditLogs", { organizationId: user.organizationId, actorUserId: user._id, action: args.decision === "approved" ? "hourly_wage_review.approved" : "hourly_wage_review.rejected", entityType: "hourlyWageReview", entityId: String(review._id), metadata: { maxEligibleRegularMinutes: review.maxEligibleRegularMinutes ?? null, suggestedRegularMinutes: review.suggestedRegularMinutes, approvedRegularMinutes: args.decision === "approved" ? (args.approvedRegularMinutes ?? review.suggestedRegularMinutes) : null, approvedOvertimeMinutes: args.approvedOvertimeMinutes ?? 0, supervisorReason: review.supervisorReason, note: args.note?.trim() || null }, createdAt: Date.now() });
     return { reviewed: true, decision: args.decision };
   },
 });
