@@ -107,7 +107,7 @@ export function EmployeeCalendar() {
         </div>
         <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-[#f0eaf0] pt-4 text-xs text-[#665c66]">
           {(["muhurtham","birthday","holiday"] as const).map(kind => <span key={kind} className="inline-flex items-center gap-2"><i className={["h-2 w-2 rounded-full",eventStyles[kind].dot].join(" ")}/>{eventStyles[kind].label}</span>)}
-          <span className="inline-flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-[#4a1254]"/ >Today</span>
+          <span className="inline-flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-[#4a1254]" />Today</span>
         </div>
       </section>
 
