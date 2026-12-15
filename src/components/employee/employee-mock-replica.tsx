@@ -1106,12 +1106,6 @@ Submit Request
 <span className="flex flex-col flex-1 min-w-0"><span className="text-body-md font-body-md font-medium text-on-surface">Holiday Calendar</span><span className="text-label-sm font-label-sm text-on-surface-variant mt-0.5">Public and festival holidays</span></span>
 <span className="material-symbols-outlined text-on-surface-variant flex-shrink-0 text-[18px]">chevron_right</span>
 </div>
-<div className="h-px bg-outline-variant/30 mx-4"></div>
-<div className="more-item" data-action={"toast('Events opens')"}>
-<span className="more-ic bg-[#fdf1e1] text-[#B26A00]"><span className="material-symbols-outlined">celebration</span></span>
-<span className="flex flex-col flex-1 min-w-0"><span className="text-body-md font-body-md font-medium text-on-surface">Company Events</span><span className="text-label-sm font-label-sm text-on-surface-variant mt-0.5">Celebrations and birthdays</span></span>
-<span className="material-symbols-outlined text-on-surface-variant flex-shrink-0 text-[18px]">chevron_right</span>
-</div>
 </div>
 </div>
 <div>
