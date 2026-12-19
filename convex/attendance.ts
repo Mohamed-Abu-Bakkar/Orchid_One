@@ -177,6 +177,9 @@ export const recordPunch = mutation({
       ? distanceMeters(location.latitude, location.longitude, args.latitude!, args.longitude!)
       : null;
     const geofencePassed = locationType === "physical" ? distance! <= location.geofenceRadiusM : undefined;
+    if (locationType === "physical" && geofencePassed !== true) {
+      throw new Error("OUTSIDE_GEOFENCE");
+    }
     const now = Date.now();
     const reviewStatus = geofencePassed === false ? "pending" as const : undefined;
     const eventId = await ctx.db.insert("attendanceEvents", {

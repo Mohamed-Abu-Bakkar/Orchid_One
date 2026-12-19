@@ -76,4 +76,24 @@ describe("hourly payroll attendance calculations", () => {
     const result = localDateTimeUtc("2026-01-15", 9 * 60, "Asia/Kolkata");
     expect(new Date(result).toISOString()).toBe("2026-01-15T03:30:00.000Z");
   });
+  it("pays the full scheduled shift when both punches are within the 10-minute grace windows", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(8, 55), locationType: "remote" },
+      { eventType: "break_start", receivedAt: at(13), locationType: "remote" },
+      { eventType: "break_end", receivedAt: at(13, 30), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(18, 5), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 30);
+  });
+
+  it("does not grant full-shift pay when either punch exceeds the 10-minute grace window", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(9, 11), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(18, 5), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 49);
+  });
+
 });

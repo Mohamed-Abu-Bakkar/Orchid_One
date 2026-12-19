@@ -298,7 +298,7 @@ export const hourlyAdminData = query({
       const approvedOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + (request.approvedMinutes ?? 0), 0);
       const pendingOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "pending").reduce((sum, request) => sum + request.requestedMinutes, 0);
       const rate = employeeRates.filter(item => String(item.employeeId) === employeeId && item.effectiveFrom <= workDate && (!item.effectiveTo || item.effectiveTo >= workDate)).sort((a,b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
-      const regularMinutes = review?.status === "approved" ? review.approvedRegularMinutes ?? 0 : 0;
+      const regularMinutes = review?.status === "approved" ? review.approvedRegularMinutes ?? 0 : review ? 0 : buckets.regularMinutes;
       rows.push({
         employeeId: employee._id, employeeCode: employee.employeeCode,
         employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "),
@@ -315,7 +315,7 @@ export const hourlyAdminData = query({
         incomplete, pendingPunchReview, approvedOvertimeMinutes, pendingOvertimeMinutes, overtimeRequestCount: dayOvertimeRequests.length,
         review: review ? { _id: review._id, status: review.status, maxEligibleRegularMinutes: review.maxEligibleRegularMinutes ?? null, suggestedRegularMinutes: review.suggestedRegularMinutes, suggestedOvertimeMinutes: review.suggestedOvertimeMinutes, supervisorReason: review.supervisorReason, approvedRegularMinutes: review.approvedRegularMinutes, approvedOvertimeMinutes: review.approvedOvertimeMinutes, reviewerNote: review.reviewerNote, reviewedAt: review.reviewedAt, reviewerName: review.reviewedBy ? ((await ctx.db.get(review.reviewedBy))?.fullName ?? null) : null } : null,
         ratePaise: rate?.amountPaise ?? null, overtimeMultiplier: rate?.overtimeMultiplier ?? null,
-        regularEarningsPaise: rate && review?.status === "approved" ? Math.round(regularMinutes * rate.amountPaise / 60) : null,
+        regularEarningsPaise: rate && (review?.status === "approved" || !review) && !incomplete && !pendingPunchReview && validShift ? Math.round(regularMinutes * rate.amountPaise / 60) : null,
         overtimeEarningsPaise: rate ? dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + Math.round((request.approvedMinutes ?? 0) * (request.rateSnapshotPaise ?? rate.amountPaise) / 60 * (request.appliedMultiplier ?? 1)), 0) : null,
       });
     }
