@@ -67,11 +67,19 @@ export function calculateShiftWorkBuckets(
 
   const grossRegularMs = work.reduce((sum, interval) => sum + overlapMs(interval, shiftStartAt, shiftEndAt), 0);
   const regularBreakMs = breaks.reduce((sum, interval) => sum + overlapMs(interval, shiftStartAt, shiftEndAt), 0);
-  const regularMs = Math.max(0, grossRegularMs - regularBreakMs);
+  const firstCheckInAt = work[0]?.start;
+  const lastCheckOutAt = work[work.length - 1]?.end;
+  const graceMs = 10 * 60_000;
+  const withinShiftGrace = firstCheckInAt !== undefined && lastCheckOutAt !== undefined &&
+    Math.abs(firstCheckInAt - shiftStartAt) <= graceMs &&
+    Math.abs(lastCheckOutAt - shiftEndAt) <= graceMs;
+  const regularMs = withinShiftGrace
+    ? Math.max(0, shiftEndAt - shiftStartAt - regularBreakMs)
+    : Math.max(0, grossRegularMs - regularBreakMs);
   return {
     totalWorkMinutes: Math.floor(totalWorkMs / 60000),
     breakMinutes: Math.floor(totalBreakMs / 60000),
     regularMinutes: Math.floor(regularMs / 60000),
-    overtimeMinutes: Math.floor(Math.max(0, netWorkMs - regularMs) / 60000),
+    overtimeMinutes: withinShiftGrace ? 0 : Math.floor(Math.max(0, netWorkMs - regularMs) / 60000),
   };
 }
