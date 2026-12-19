@@ -93,7 +93,7 @@ describe("hourly payroll attendance calculations", () => {
       { eventType: "check_out", receivedAt: at(18, 5), locationType: "remote" },
     ]);
     expect(intervals).not.toBeNull();
-    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 49);
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 49);
   });
 
 });
