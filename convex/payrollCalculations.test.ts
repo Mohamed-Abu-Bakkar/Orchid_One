@@ -41,7 +41,7 @@ describe("hourly payroll attendance calculations", () => {
     ]);
 
     expect(intervals).not.toBeNull();
-    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(9 * 60);
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 30);
   });
 
   it("uses actual verified work when no shift boundaries are configured", () => {
@@ -72,8 +72,69 @@ describe("hourly payroll attendance calculations", () => {
     ])).toBeNull();
   });
 
+  it("deducts 30 minutes for an eight-hour shift and ignores legacy break events", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(9), locationType: "remote" },
+      { eventType: "break_start", receivedAt: at(12), locationType: "remote" },
+      { eventType: "break_end", receivedAt: at(12, 30), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(17), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(17))).toBe(7 * 60 + 30);
+  });
+
+  it("accepts a system-generated midnight checkout and pays only the scheduled overnight shift less break", () => {
+    const nextDaySix = Date.UTC(2026, 0, 16, 6);
+    const followingMidnight = Date.UTC(2026, 0, 17, 0);
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(22), locationType: "physical", geofencePassed: true },
+      { eventType: "check_out", receivedAt: followingMidnight, locationType: "physical", systemGenerated: true },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(22), nextDaySix)).toBe(7 * 60 + 30);
+  });
+
+  it("closes a legacy open break at checkout for payroll calculation", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(9), locationType: "remote" },
+      { eventType: "break_start", receivedAt: at(12), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(17), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(17))).toBe(7 * 60 + 30);
+  });
+
+  it("does not deduct an automatic break for a shift shorter than eight hours", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(9), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(16), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(16))).toBe(7 * 60);
+  });
+
   it("converts organization-local shift times to UTC correctly", () => {
     const result = localDateTimeUtc("2026-01-15", 9 * 60, "Asia/Kolkata");
     expect(new Date(result).toISOString()).toBe("2026-01-15T03:30:00.000Z");
   });
+  it("pays the full scheduled shift when both punches are within the 10-minute grace windows", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(8, 55), locationType: "remote" },
+      { eventType: "break_start", receivedAt: at(13), locationType: "remote" },
+      { eventType: "break_end", receivedAt: at(13, 30), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(18, 5), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 30);
+  });
+
+  it("does not grant full-shift pay when either punch exceeds the 10-minute grace window", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(9, 11), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(18, 5), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 19);
+  });
+
 });

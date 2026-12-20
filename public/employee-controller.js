@@ -964,51 +964,11 @@
       if (window.__orchidAttendanceTimer) clearInterval(window.__orchidAttendanceTimer);
       updateAttendanceTimer(); window.__orchidAttendanceTimer = setInterval(updateAttendanceTimer, 1000);
       text("#heroStateLabel", pendingReview ? "Attendance awaiting review" : onBreak ? "You are on break" : checkedIn ? "Checked in · working" : "You are not checked in yet");
-      text("#heroStateSub", pendingReview ? "Your attendance punch is pending supervisor or admin review." : onBreak ? "End your break when you are ready to resume work." : checkedIn ? "Working time excludes recorded breaks." : "Check in to start your attendance session.");
+      text("#heroStateSub", pendingReview ? "Your attendance punch is pending supervisor or admin review." : checkedIn ? "Your attendance session is active." : "Check in to start your attendance session.");
       text("#ringSub", onBreak ? "On break" : checkedIn ? "Working time" : "Not checked in");
       text("#statTodaySub", onBreak ? "Currently on break" : checkedIn ? "Currently working" : "Recorded today");
       const ring = document.getElementById("heroRing"); if (ring) ring.classList.toggle("done", checkedIn);
       const shift = workspace.shift, shiftLabel = document.getElementById("employeeShiftLabel");
-      const breakPanel = document.getElementById("homeBreakPanel");
-      const breakButton = document.getElementById("homeBreakBtn");
-      const breakTitle = document.getElementById("homeBreakTitle");
-      const breakSub = document.getElementById("homeBreakSub");
-      const breakCountdown = document.getElementById("homeBreakCountdown");
-      const breakActive = checkedIn && latestToday?.eventType === "break_start";
-      let completedBreakMs = 0;
-      let completedBreakCount = 0;
-      let openBreakStartedAt = null;
-      todayEvents.forEach(event => {
-        const eventAt = Number(event.receivedAt || event.clientTimestamp);
-        if (event.eventType === "break_start" && openBreakStartedAt === null) openBreakStartedAt = eventAt;
-        if (event.eventType === "break_end" && openBreakStartedAt !== null) {
-          completedBreakMs += Math.max(0, eventAt - openBreakStartedAt);
-          completedBreakCount += 1;
-          openBreakStartedAt = null;
-        }
-      });
-      const breakStartedAt = breakActive ? openBreakStartedAt : null;
-      const breakEnabled = checkedIn && !pendingReview && (breakActive || completedBreakCount === 0);
-      window.__orchidBreakState = { active: breakActive, startedAt: breakStartedAt, completedBreakCount, completedBreakMs, enabled: breakEnabled };
-      if (breakPanel) breakPanel.classList.toggle("hidden", !(checkedIn && !pendingReview));
-      if (breakButton) {
-        breakButton.disabled = !breakEnabled;
-        breakButton.textContent = breakActive ? "End Break · Return to Work" : completedBreakCount ? "Break Completed Today" : "Start Break";
-      }
-      if (breakTitle) breakTitle.textContent = breakActive ? "Break in progress" : completedBreakCount ? "Break completed" : "Take your break";
-      if (breakSub) breakSub.textContent = breakActive
-        ? "Your break is being recorded. End it when you are ready to resume work."
-        : completedBreakCount
-          ? "Your break has ended. Another break cannot be started today."
-          : "You can take one break during your shift. End it when you are ready to resume work.";
-      const updateBreakCountdown = () => {
-        if (!breakCountdown) return;
-        const elapsed = completedBreakMs + (breakActive && breakStartedAt ? Math.max(0, Date.now() - breakStartedAt) : 0);
-        breakCountdown.textContent = String(Math.floor(elapsed / 60000)).padStart(2, "0") + ":" + String(Math.floor((elapsed % 60000) / 1000)).padStart(2, "0");
-      };
-      if (window.__orchidBreakTimer) clearInterval(window.__orchidBreakTimer);
-      updateBreakCountdown();
-      if (breakActive) window.__orchidBreakTimer = setInterval(updateBreakCountdown, 1000);
       const formatShiftTime = (minute) => {
         if (typeof minute !== "number" || !Number.isFinite(minute)) return "—";
         const normalized = ((minute % 1440) + 1440) % 1440;
@@ -1628,41 +1588,6 @@
     }
   }
   window.loadDailyEmployeeFeedback = loadDailyEmployeeFeedback;
-  window.toggleEmployeeBreak = async () => {
-    const state = window.__orchidBreakState;
-    if (!state?.enabled) {
-      window.toast?.(state?.completedBreakCount ? "Your break has already been used today." : "A break is not available right now.");
-      return;
-    }
-    const eventType = state.active ? "break_end" : "break_start";
-    if (!navigator.geolocation) { window.toast?.("Location services are not available on this device."); return; }
-    const button = document.getElementById("homeBreakBtn");
-    if (button) { button.disabled = true; button.textContent = "Verifying location…"; }
-    navigator.geolocation.getCurrentPosition(async position => {
-      try {
-        const response = await fetch("/api/employee/workspace", {
-          method: "POST", credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            eventType, latitude: position.coords.latitude, longitude: position.coords.longitude,
-            accuracyM: position.coords.accuracy, clientTimestamp: Date.now(), idempotencyKey: crypto.randomUUID()
-          })
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "BREAK_PUNCH_FAILED");
-        if (result.requiresReview) window.toast?.("Break punch is outside the assigned work location and requires review.");
-        else window.toast?.(eventType === "break_start" ? "Break started." : "Break ended. Welcome back to work.");
-        window.location.reload();
-      } catch (error) {
-        if (button) { button.disabled = false; button.textContent = state.active ? "End Break · Return to Work" : "Start Break"; }
-        window.toast?.(error instanceof Error ? error.message : "Unable to record break.");
-      }
-    }, error => {
-      if (button) { button.disabled = false; button.textContent = state.active ? "End Break · Return to Work" : "Start Break"; }
-      window.toast?.(error.code === 1 ? "Location permission is required to record a break." : "Unable to verify your location.");
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
-  };
-
   window.recordEmployeeAttendancePunch = (eventType) => {
     if (eventType !== "check_in" && eventType !== "check_out") return;
     const workspace = window.__orchidWorkspace;
@@ -1679,10 +1604,10 @@
       event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved"
     );
     const sessionActive = Boolean(latestAccepted && latestAccepted.eventType !== "check_out");
-    const onBreak = sessionActive && latestAccepted?.eventType === "break_start";
+    const onBreak = false;
     if (eventType === "check_in" && sessionActive) { window.toast?.("You are already checked in."); return; }
     if (eventType === "check_out" && !sessionActive) { window.toast?.("Check in before checking out."); return; }
-    if (eventType === "check_out" && onBreak) { window.toast?.("End your break before checking out."); return; }
+    
     const isRemote = workspace?.location?.locationType === "remote";
 
     // Shift warnings are advisory: employees may still confirm an out-of-shift check-in.

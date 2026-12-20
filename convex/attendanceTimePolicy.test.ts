@@ -14,12 +14,32 @@ describe("shift-window attendance calculation", () => {
     expect(result.breakMinutes).toBe(30);
   });
 
+  it("pays the full scheduled shift when both punches are within the 10-minute grace windows", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 8, 55),
+      event("break_start", 13),
+      event("break_end", 13, 30),
+      event("check_out", 18, 5),
+    ], t(9), t(18));
+    expect(result.regularMinutes).toBe(8 * 60 + 30);
+    expect(result.breakMinutes).toBe(30);
+    expect(result.overtimeMinutes).toBe(0);
+  });
+
+  it("does not grant full-shift pay when either punch exceeds the grace window", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 9, 11),
+      event("check_out", 18, 5),
+    ], t(9), t(18));
+    expect(result.regularMinutes).toBe(8 * 60 + 19);
+  });
+
   it("deducts breaks from the relevant regular/overtime buckets", () => {
     const result = calculateShiftWorkBuckets([
       event("check_in", 11), event("break_start", 11,30), event("break_end", 12), event("break_start", 20,30), event("break_end", 21,30), event("check_out", 22),
     ], t(12,30), t(21));
     expect(result.regularMinutes).toBe(8*60);
-    expect(result.overtimeMinutes).toBe(90);
+    expect(result.overtimeMinutes).toBe(150);
   });
 });
 
@@ -45,10 +65,47 @@ describe("overnight shift windows", () => {
     expect(result.breakMinutes).toBe(30);
   });
 
+
+  it("pays only scheduled overnight hours when the system closes an open session at the following midnight", () => {
+    const nextDay = (hour:number, minute=0) => Date.UTC(2026, 10, 17, hour, minute);
+    const followingMidnight = Date.UTC(2026, 10, 18, 0) - 1;
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 22),
+      { eventType: "check_out", receivedAt: followingMidnight, systemGenerated: true },
+    ], t(22), nextDay(6));
+    expect(result.regularMinutes).toBe(7 * 60 + 30);
+    expect(result.breakMinutes).toBe(30);
+    expect(result.overtimeMinutes).toBe(0);
+  });
+
   it("supports a shift ending at midnight", () => {
     const window = getShiftWindow(t(0), 16 * 60, 1440);
     expect(window.endAt).toBe(Date.UTC(2026, 10, 17, 0));
     expect(window.isOvernight).toBe(false);
+  });
+
+  it("deducts a fixed 30 minutes for exactly eight scheduled hours, without double-deducting legacy breaks", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 9), event("break_start", 12), event("break_end", 12, 30), event("check_out", 17),
+    ], t(9), t(17));
+    expect(result.regularMinutes).toBe(7 * 60 + 30);
+    expect(result.breakMinutes).toBe(30);
+  });
+
+  it("allows checkout after a legacy open break without employee break controls", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 9), event("break_start", 12), event("check_out", 17),
+    ], t(9), t(17));
+    expect(result.regularMinutes).toBe(7 * 60 + 30);
+    expect(result.breakMinutes).toBe(30);
+  });
+
+  it("does not deduct an automatic break for shifts shorter than eight hours", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 9), event("check_out", 16),
+    ], t(9), t(16));
+    expect(result.regularMinutes).toBe(7 * 60);
+    expect(result.breakMinutes).toBe(0);
   });
 
   it("rejects equal start and end times", () => {

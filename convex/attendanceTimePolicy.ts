@@ -2,6 +2,7 @@ export interface TimedAttendanceEvent {
   eventType: "check_in" | "check_out" | "break_start" | "break_end";
   receivedAt: number;
   reviewStatus?: "pending" | "approved" | "rejected";
+  systemGenerated?: boolean;
 }
 
 type Interval = { start: number; end: number };
@@ -40,6 +41,11 @@ export function calculateShiftWorkBuckets(
     } else if (event.eventType === "check_out") {
       if (checkIn === null) throw new Error("INVALID_ATTENDANCE_SEQUENCE");
       work.push({ start: checkIn, end: event.receivedAt });
+      if (breakStart !== null) {
+        if (event.receivedAt <= breakStart) throw new Error("INVALID_ATTENDANCE_SEQUENCE");
+        breaks.push({ start: breakStart, end: event.receivedAt });
+        breakStart = null;
+      }
       checkIn = null;
     } else if (event.eventType === "break_start") {
       if (checkIn === null || breakStart !== null) throw new Error("INVALID_ATTENDANCE_SEQUENCE");
@@ -66,12 +72,23 @@ export function calculateShiftWorkBuckets(
   }
 
   const grossRegularMs = work.reduce((sum, interval) => sum + overlapMs(interval, shiftStartAt, shiftEndAt), 0);
-  const regularBreakMs = breaks.reduce((sum, interval) => sum + overlapMs(interval, shiftStartAt, shiftEndAt), 0);
-  const regularMs = Math.max(0, grossRegularMs - regularBreakMs);
+  const firstCheckInAt = work[0]?.start;
+  const lastCheckOutAt = work[work.length - 1]?.end;
+  const graceMs = 10 * 60_000;
+  const withinShiftGrace = firstCheckInAt !== undefined && lastCheckOutAt !== undefined &&
+    Math.abs(firstCheckInAt - shiftStartAt) <= graceMs &&
+    Math.abs(lastCheckOutAt - shiftEndAt) <= graceMs;
+  // Breaks are policy-based, not employee-entered: one fixed 30-minute
+  // deduction for scheduled shifts of at least eight hours.
+  const scheduledMs = shiftEndAt - shiftStartAt;
+  const automaticBreakMs = scheduledMs >= 8 * 60 * 60_000 ? 30 * 60_000 : 0;
+  const regularGrossMs = withinShiftGrace ? scheduledMs : grossRegularMs;
+  const regularMs = Math.max(0, regularGrossMs - automaticBreakMs);
+  const payableWorkMs = Math.max(0, totalWorkMs - automaticBreakMs);
   return {
     totalWorkMinutes: Math.floor(totalWorkMs / 60000),
-    breakMinutes: Math.floor(totalBreakMs / 60000),
+    breakMinutes: Math.floor(automaticBreakMs / 60000),
     regularMinutes: Math.floor(regularMs / 60000),
-    overtimeMinutes: Math.floor(Math.max(0, netWorkMs - regularMs) / 60000),
+    overtimeMinutes: withinShiftGrace || ordered.some(event => event.eventType === "check_out" && event.systemGenerated === true) ? 0 : Math.floor(Math.max(0, payableWorkMs - regularMs) / 60000),
   };
 }

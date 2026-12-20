@@ -194,18 +194,12 @@ export const hourlyAdminData = query({
     const hourlyEmployees = await ctx.db.query("employees").withIndex("by_org_status", q => q.eq("organizationId", user.organizationId).eq("status", "active")).collect();
     const employees = hourlyEmployees.filter(e => e.employmentType === "hourly");
     const previousDate = new Date(Date.parse(args.fromDate + "T00:00:00Z") - 86400000).toISOString().slice(0,10);
-    const dayAfterToDate = new Date(Date.parse(args.toDate + "T00:00:00Z") + 86400000).toISOString().slice(0,10);
     const twoDaysAfterToDate = new Date(Date.parse(args.toDate + "T00:00:00Z") + 2 * 86400000).toISOString().slice(0,10);
-    const assignmentDates: string[] = [];
-    for (let cursor = Date.parse(previousDate + "T00:00:00Z"); cursor <= Date.parse(dayAfterToDate + "T00:00:00Z"); cursor += 86400000) {
-      assignmentDates.push(new Date(cursor).toISOString().slice(0,10));
-    }
-    const [rateSets, reviews, events, overtimeRequests, assignmentSets] = await Promise.all([
+    const [rateSets, reviews, events, overtimeRequests] = await Promise.all([
       Promise.all(employees.map(employee => ctx.db.query("wageRates").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id)).collect())),
       ctx.db.query("hourlyWageReviews").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
-      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(args.fromDate, org.timezone)).lt("receivedAt", dateStartUtc(twoDaysAfterToDate, org.timezone))).take(5001),
+      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(previousDate, org.timezone)).lt("receivedAt", dateStartUtc(twoDaysAfterToDate, org.timezone))).take(5001),
       ctx.db.query("overtimeRequests").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
-      Promise.all(assignmentDates.map(workDate => ctx.db.query("shiftAssignments").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).eq("workDate", workDate)).collect())),
     ]);
     const employeeMap = new Map(employees.map(e => [String(e._id), e]));
     const employeeRates = rateSets.flat().filter(rate => rate.organizationId === user.organizationId && rate.employmentType === "hourly" && rate.employeeId && employeeMap.has(String(rate.employeeId)));
@@ -215,41 +209,42 @@ export const hourlyAdminData = query({
       const current = latestRates.get(key);
       if ((!current || rate.effectiveFrom > current.effectiveFrom) && rate.effectiveFrom <= args.toDate && (!rate.effectiveTo || rate.effectiveTo >= args.fromDate)) latestRates.set(key, rate);
     }
-    const assignmentMap = new Map<string, string>();
-    for (const assignment of assignmentSets.flat()) {
-      assignmentMap.set(String(assignment.employeeId) + ":" + assignment.workDate, String(assignment.shiftId));
-    }
-    const shiftCache = new Map<string, any>();
-    const getShift = async (id: string) => {
-      if (!shiftCache.has(id)) shiftCache.set(id, await ctx.db.get(id as any));
-      return shiftCache.get(id);
-    };
     const localDateTime = (timestamp: number) => {
       const parts = new Intl.DateTimeFormat("en-CA", { timeZone: org.timezone, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).formatToParts(new Date(timestamp));
       const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
       return { date: values.year + "-" + values.month + "-" + values.day, minute: Number(values.hour) * 60 + Number(values.minute) };
     };
     const eventGroups = new Map<string, any[]>();
+    const employeeEvents = new Map<string, any[]>();
     for (const event of events) {
-      const employee = employeeMap.get(String(event.employeeId));
-      if (!employee) continue;
-      const local = localDateTime(event.receivedAt);
-      let workDate = local.date;
-      const priorDate = new Date(Date.parse(local.date + "T00:00:00Z") - 86400000).toISOString().slice(0,10);
-      const priorShiftId = assignmentMap.get(String(employee._id) + ":" + priorDate) ?? (employee.defaultShiftId ? String(employee.defaultShiftId) : null);
-      if (priorShiftId) {
-        const priorShift = await getShift(priorShiftId);
-        if (priorShift && priorShift.organizationId === user.organizationId && priorShift.isActive &&
-            priorShift.startMinute > priorShift.endMinute) {
-          const priorShiftEnd = dateStartUtc(priorDate, org.timezone) + (priorShift.endMinute * 60000) + 86400000;
-          if (local.minute < priorShift.endMinute || ((event.eventType === "check_out" || event.eventType === "break_end") && event.receivedAt <= priorShiftEnd + 12 * 60 * 60000)) workDate = priorDate;
+      const employeeId = String(event.employeeId);
+      if (!employeeMap.has(employeeId)) continue;
+      const list = employeeEvents.get(employeeId) ?? [];
+      list.push(event);
+      employeeEvents.set(employeeId, list);
+    }
+    // Attribute every event in an open attendance session to the check-in's
+    // work date. This keeps an overnight shift's next-day break/checkout with
+    // its originating shift, including a system checkout at the following midnight.
+    for (const [employeeId, employeeDayEvents] of employeeEvents) {
+      employeeDayEvents.sort((a, b) => a.receivedAt - b.receivedAt);
+      let activeWorkDate: string | null = null;
+      for (const event of employeeDayEvents) {
+        const localDate = localDateTime(event.receivedAt).date;
+        if (event.eventType === "check_in" && event.reviewStatus !== "rejected") {
+          if (activeWorkDate === null) activeWorkDate = localDate;
+        }
+        const workDate = activeWorkDate ?? localDate;
+        if (workDate >= args.fromDate && workDate <= args.toDate) {
+          const key = employeeId + ":" + workDate;
+          const group = eventGroups.get(key) ?? [];
+          group.push(event);
+          eventGroups.set(key, group);
+        }
+        if (event.eventType === "check_out" && event.reviewStatus !== "rejected") {
+          activeWorkDate = null;
         }
       }
-      if (workDate < args.fromDate || workDate > args.toDate) continue;
-      const key = String(event.employeeId) + ":" + workDate;
-      const group = eventGroups.get(key) ?? [];
-      group.push(event);
-      eventGroups.set(key, group);
     }
     const reviewMap = new Map(reviews.map(review => [String(review.employeeId) + ":" + review.workDate, review]));
     const overtimeMap = new Map<string, typeof overtimeRequests>();
@@ -292,19 +287,22 @@ export const hourlyAdminData = query({
       const shiftEndAt = shiftWindow?.endAt;
       const buckets = !incomplete && !pendingPunchReview
         ? calculateShiftWorkBuckets(dayEvents, shiftStartAt, shiftEndAt)
-        : { regularMinutes: 0 };
+        : { totalWorkMinutes: 0, breakMinutes: 0, regularMinutes: 0, overtimeMinutes: 0 };
       const review = reviewMap.get(key);
       const dayOvertimeRequests = overtimeMap.get(key) ?? [];
       const approvedOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + (request.approvedMinutes ?? 0), 0);
       const pendingOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "pending").reduce((sum, request) => sum + request.requestedMinutes, 0);
       const rate = employeeRates.filter(item => String(item.employeeId) === employeeId && item.effectiveFrom <= workDate && (!item.effectiveTo || item.effectiveTo >= workDate)).sort((a,b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
-      const regularMinutes = review?.status === "approved" ? review.approvedRegularMinutes ?? 0 : 0;
+      const regularMinutes = buckets.regularMinutes;
       rows.push({
         employeeId: employee._id, employeeCode: employee.employeeCode,
         employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "),
-        departmentId: employee.departmentId, workDate, attendanceMinutes, breakMinutes,
+        departmentId: employee.departmentId, workDate, attendanceMinutes,
+        breakMinutes: validShift ? buckets.breakMinutes : breakMinutes,
+        automaticBreakMinutes: validShift ? buckets.breakMinutes : 0,
         firstCheckInAt: dayEvents.find(event => event.eventType === "check_in")?.receivedAt ?? null,
         lastCheckOutAt: [...dayEvents].reverse().find(event => event.eventType === "check_out")?.receivedAt ?? null,
+        systemGeneratedCheckout: [...dayEvents].reverse().find(event => event.eventType === "check_out")?.systemGenerated ?? false,
         recordedWorkMinutes: Math.max(0, attendanceMinutes - breakMinutes),
         shiftName: validShift ? shift.name : null,
         shiftStartMinute: validShift ? shift.startMinute : null,
@@ -315,7 +313,7 @@ export const hourlyAdminData = query({
         incomplete, pendingPunchReview, approvedOvertimeMinutes, pendingOvertimeMinutes, overtimeRequestCount: dayOvertimeRequests.length,
         review: review ? { _id: review._id, status: review.status, maxEligibleRegularMinutes: review.maxEligibleRegularMinutes ?? null, suggestedRegularMinutes: review.suggestedRegularMinutes, suggestedOvertimeMinutes: review.suggestedOvertimeMinutes, supervisorReason: review.supervisorReason, approvedRegularMinutes: review.approvedRegularMinutes, approvedOvertimeMinutes: review.approvedOvertimeMinutes, reviewerNote: review.reviewerNote, reviewedAt: review.reviewedAt, reviewerName: review.reviewedBy ? ((await ctx.db.get(review.reviewedBy))?.fullName ?? null) : null } : null,
         ratePaise: rate?.amountPaise ?? null, overtimeMultiplier: rate?.overtimeMultiplier ?? null,
-        regularEarningsPaise: rate && review?.status === "approved" ? Math.round(regularMinutes * rate.amountPaise / 60) : null,
+        regularEarningsPaise: rate && !incomplete && !pendingPunchReview && validShift ? Math.round(regularMinutes * rate.amountPaise / 60) : null,
         overtimeEarningsPaise: rate ? dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + Math.round((request.approvedMinutes ?? 0) * (request.rateSnapshotPaise ?? rate.amountPaise) / 60 * (request.appliedMultiplier ?? 1)), 0) : null,
       });
     }

@@ -27,9 +27,9 @@ function overlapMs(startA: number, endA: number, startB: number, endB: number) {
   return Math.max(0, Math.min(endA, endB) - Math.max(startA, startB));
 }
 
-export function calculateVerifiedWorkIntervals(events: Array<{ eventType: string; receivedAt: number; reviewStatus?: string; locationType?: string; geofencePassed?: boolean }>): VerifiedWorkIntervals | null {
+export function calculateVerifiedWorkIntervals(events: Array<{ eventType: string; receivedAt: number; reviewStatus?: string; locationType?: string; geofencePassed?: boolean; systemGenerated?: boolean }>): VerifiedWorkIntervals | null {
   const sorted = [...events].sort((a, b) => a.receivedAt - b.receivedAt);
-  if (sorted.some(event => event.reviewStatus === "pending" || event.reviewStatus === "rejected" || (event.locationType !== "remote" && event.geofencePassed !== true && event.reviewStatus !== "approved"))) return null;
+  if (sorted.some(event => event.reviewStatus === "pending" || event.reviewStatus === "rejected" || (event.systemGenerated !== true && event.locationType !== "remote" && event.geofencePassed !== true && event.reviewStatus !== "approved"))) return null;
   const work: WorkInterval[] = [];
   const breaks: WorkInterval[] = [];
   let checkIn: number | null = null;
@@ -41,6 +41,11 @@ export function calculateVerifiedWorkIntervals(events: Array<{ eventType: string
     } else if (event.eventType === "check_out") {
       if (checkIn === null || event.receivedAt <= checkIn) return null;
       work.push({ start: checkIn, end: event.receivedAt });
+      if (breakStart !== null) {
+        if (event.receivedAt <= breakStart) return null;
+        breaks.push({ start: breakStart, end: event.receivedAt });
+        breakStart = null;
+      }
       checkIn = null;
     } else if (event.eventType === "break_start") {
       if (checkIn === null || breakStart !== null) return null;
@@ -60,6 +65,27 @@ export function calculateRegularMinutes(
   shiftStartAt?: number,
   shiftEndAt?: number,
 ) {
+  if (shiftStartAt !== undefined && shiftEndAt !== undefined && shiftEndAt > shiftStartAt && intervals.work.length > 0) {
+    const firstCheckInAt = intervals.work[0].start;
+    const lastCheckOutAt = intervals.work[intervals.work.length - 1].end;
+    const graceMs = 10 * 60_000;
+    const withinShiftGrace =
+      Math.abs(firstCheckInAt - shiftStartAt) <= graceMs &&
+      Math.abs(lastCheckOutAt - shiftEndAt) <= graceMs;
+    const scheduledMs = shiftEndAt - shiftStartAt;
+    const automaticBreakMs = scheduledMs >= 8 * 60 * 60_000 ? 30 * 60_000 : 0;
+    if (withinShiftGrace) {
+      return Math.floor(Math.max(0, scheduledMs - automaticBreakMs) / 60_000);
+    }
+    let payableMs = 0;
+    for (const interval of intervals.work) {
+      const start = Math.max(interval.start, shiftStartAt);
+      const end = Math.min(interval.end, shiftEndAt);
+      if (end > start) payableMs += end - start;
+    }
+    return Math.floor(Math.max(0, payableMs - automaticBreakMs) / 60_000);
+  }
+
   let payableMs = 0;
   for (const interval of intervals.work) {
     const start = Math.max(interval.start, shiftStartAt ?? interval.start);

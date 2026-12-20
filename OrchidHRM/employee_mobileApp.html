@@ -298,10 +298,7 @@ body { display:block !important; min-height:100dvh; overflow-x:hidden; }
   <button type="button" class="bg-primary text-white text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-primary-container transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="heroCheckInBtn" onclick="recordEmployeeAttendancePunch('check_in')">Check In</button>
   <button type="button" class="bg-surface border border-outline-variant text-on-surface text-body-lg font-body-lg font-bold rounded-lg px-4 py-3 shadow-sm hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed" id="heroCheckOutBtn" onclick="recordEmployeeAttendancePunch('check_out')" disabled>Check Out</button>
 </div>
-<div id="homeBreakPanel" class="z-10 w-full mt-4 rounded-xl bg-surface/90 border border-outline-variant/50 p-4 hidden">
-  <div class="flex items-center justify-between gap-3"><div><p id="homeBreakTitle" class="text-body-md font-semibold text-on-surface">Breaks</p><p id="homeBreakSub" class="text-label-sm text-on-surface-variant mt-1">Start and end breaks as needed during your shift.</p></div><span id="homeBreakCountdown" class="text-title-lg font-bold tabular-nums text-primary">00:00</span></div>
-  <button id="homeBreakBtn" type="button" class="w-full mt-3 rounded-lg bg-primary text-white font-semibold py-3 disabled:opacity-40 disabled:cursor-not-allowed" onclick="toggleEmployeeBreak()" disabled>Start Break</button>
-</div>
+
 </div>
 <!-- Quick Stats -->
 <div class="grid grid-cols-2 gap-3">
