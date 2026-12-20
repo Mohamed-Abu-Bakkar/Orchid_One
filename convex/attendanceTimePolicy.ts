@@ -41,6 +41,11 @@ export function calculateShiftWorkBuckets(
     } else if (event.eventType === "check_out") {
       if (checkIn === null) throw new Error("INVALID_ATTENDANCE_SEQUENCE");
       work.push({ start: checkIn, end: event.receivedAt });
+      if (breakStart !== null) {
+        if (event.receivedAt <= breakStart) throw new Error("INVALID_ATTENDANCE_SEQUENCE");
+        breaks.push({ start: breakStart, end: event.receivedAt });
+        breakStart = null;
+      }
       checkIn = null;
     } else if (event.eventType === "break_start") {
       if (checkIn === null || breakStart !== null) throw new Error("INVALID_ATTENDANCE_SEQUENCE");
