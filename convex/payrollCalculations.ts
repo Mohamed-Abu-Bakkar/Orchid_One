@@ -67,14 +67,18 @@ export function calculateRegularMinutes(
     const withinShiftGrace =
       Math.abs(firstCheckInAt - shiftStartAt) <= graceMs &&
       Math.abs(lastCheckOutAt - shiftEndAt) <= graceMs;
+    const scheduledMs = shiftEndAt - shiftStartAt;
+    const automaticBreakMs = scheduledMs >= 8 * 60 * 60_000 ? 30 * 60_000 : 0;
     if (withinShiftGrace) {
-      const scheduledMs = shiftEndAt - shiftStartAt;
-      const scheduledBreakMs = intervals.breaks.reduce(
-        (sum, pause) => sum + overlapMs(pause.start, pause.end, shiftStartAt, shiftEndAt),
-        0,
-      );
-      return Math.floor(Math.max(0, scheduledMs - scheduledBreakMs) / 60_000);
+      return Math.floor(Math.max(0, scheduledMs - automaticBreakMs) / 60_000);
     }
+    let payableMs = 0;
+    for (const interval of intervals.work) {
+      const start = Math.max(interval.start, shiftStartAt);
+      const end = Math.min(interval.end, shiftEndAt);
+      if (end > start) payableMs += end - start;
+    }
+    return Math.floor(Math.max(0, payableMs - automaticBreakMs) / 60_000);
   }
 
   let payableMs = 0;
