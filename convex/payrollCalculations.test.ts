@@ -83,6 +83,17 @@ describe("hourly payroll attendance calculations", () => {
     expect(calculateRegularMinutes(intervals!, at(9), at(17))).toBe(7 * 60 + 30);
   });
 
+  it("accepts a system-generated midnight checkout and pays only the scheduled overnight shift less break", () => {
+    const nextDaySix = Date.UTC(2026, 0, 16, 6);
+    const followingMidnight = Date.UTC(2026, 0, 17, 0);
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(22), locationType: "physical", geofencePassed: true },
+      { eventType: "check_out", receivedAt: followingMidnight, locationType: "physical", systemGenerated: true },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(22), nextDaySix)).toBe(7 * 60 + 30);
+  });
+
   it("does not deduct an automatic break for a shift shorter than eight hours", () => {
     const intervals = calculateVerifiedWorkIntervals([
       { eventType: "check_in", receivedAt: at(9), locationType: "remote" },
