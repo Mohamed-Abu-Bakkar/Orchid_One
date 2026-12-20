@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { requireIdentity, requireOrganizationAdmin } from "./lib/auth";
 import { canDeletePayrollPeriod, isEmployeeEligibleForPayrollPeriod } from "./lib/rolePolicy";
 import { calculateRegularMinutes, calculateVerifiedWorkIntervals, localDateTimeUtc } from "./payrollCalculations";
+import { getShiftWindow } from "./attendanceTimePolicy";
 
 function validDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -120,18 +121,36 @@ export const generatePeriod = mutation({
       ctx.db.query("attendanceDays").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).collect(),
       ctx.db.query("overtimeRequests").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).collect(),
       ctx.db.query("salaryComponents").withIndex("by_org", q => q.eq("organizationId", user.organizationId)).collect(),
-      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", periodStart).lt("receivedAt", periodEnd)).collect(),
+      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", periodStart).lt("receivedAt", periodEnd + 2 * 86400000)).collect(),
       ctx.db.query("shiftAssignments").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).collect(),
       ctx.db.query("shifts").withIndex("by_org", q => q.eq("organizationId", user.organizationId)).collect(),
     ]);
     const componentMap = new Map(components.map(c => [String(c._id), c]));
     const eventGroups = new Map<string, any[]>();
+    const employeeEventGroups = new Map<string, any[]>();
     for (const event of attendanceEvents) {
-      const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
-      const key = String(event.employeeId) + ":" + workDate;
-      const group = eventGroups.get(key) ?? [];
+      const employeeKey = String(event.employeeId);
+      const group = employeeEventGroups.get(employeeKey) ?? [];
       group.push(event);
-      eventGroups.set(key, group);
+      employeeEventGroups.set(employeeKey, group);
+    }
+    for (const [employeeId, events] of employeeEventGroups) {
+      events.sort((a, b) => a.receivedAt - b.receivedAt);
+      let activeWorkDate: string | null = null;
+      for (const event of events) {
+        const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
+        if (event.eventType === "check_in" && event.reviewStatus !== "rejected" && activeWorkDate === null) {
+          activeWorkDate = localDate;
+        }
+        const workDate = activeWorkDate ?? localDate;
+        if (workDate >= args.fromDate && workDate <= args.toDate) {
+          const key = employeeId + ":" + workDate;
+          const group = eventGroups.get(key) ?? [];
+          group.push(event);
+          eventGroups.set(key, group);
+        }
+        if (event.eventType === "check_out" && event.reviewStatus !== "rejected") activeWorkDate = null;
+      }
     }
     const assignmentMap = new Map<string, any[]>();
     for (const assignment of shiftAssignments) {
@@ -208,11 +227,13 @@ export const generatePeriod = mutation({
             throw new Error("INVALID_SHIFT_CONFIGURATION:" + employee.employeeCode + ":" + day.workDate);
           }
           if (shift) {
-            if (shift.endMinute <= shift.startMinute || shift.startMinute < 0 || shift.endMinute > 1440) {
-              throw new Error("OVERNIGHT_OR_INVALID_SHIFT_UNSUPPORTED:" + employee.employeeCode + ":" + day.workDate);
+            if (shift.startMinute < 0 || shift.startMinute >= 1440 || shift.endMinute < 0 || shift.endMinute > 1440 || shift.endMinute === shift.startMinute) {
+              throw new Error("INVALID_SHIFT_CONFIGURATION:" + employee.employeeCode + ":" + day.workDate);
             }
-            shiftStartAt = localDateTimeUtc(day.workDate, shift.startMinute, organization.timezone);
-            shiftEndAt = localDateTimeUtc(day.workDate, shift.endMinute, organization.timezone);
+            const dayStartAt = localDateTimeUtc(day.workDate, 0, organization.timezone);
+            const window = getShiftWindow(dayStartAt, shift.startMinute, shift.endMinute);
+            shiftStartAt = window.startAt;
+            shiftEndAt = window.endAt;
           }
           const mins = calculateRegularMinutes(intervals, shiftStartAt, shiftEndAt);
           if (!mins) continue;
@@ -220,7 +241,7 @@ export const generatePeriod = mutation({
           if (!rate) throw new Error("HOURLY_RATE_NOT_CONFIGURED:" + employee.employeeCode + ":" + day.workDate);
           payableMinutes += mins;
           regularMinutes += mins;
-          breakMinutes += intervals.breaks.reduce((sum, pause) => sum + Math.max(0, Math.floor((pause.end - pause.start) / 60000)), 0);
+          breakMinutes += shiftStartAt !== undefined && shiftEndAt !== undefined && shiftEndAt - shiftStartAt >= 8 * 60 * 60_000 ? 30 : 0;
           const regularAmount = money(mins * rate.amountPaise / 60);
           regularLines.push({ workDate: day.workDate, minutes: mins, ratePaise: rate.amountPaise, amountPaise: regularAmount });
           gross += regularAmount;
@@ -252,7 +273,7 @@ export const generatePeriod = mutation({
       const wageEmploymentType = employee.employmentType === "permanent" ? "monthly" : employee.employmentType === "hourly" || employee.employmentType === "daily" ? employee.employmentType : null;
       if (!wageEmploymentType) continue;
       const payslipNumber = "ORC-" + args.toDate.replaceAll("-","") + "-" + employee.employeeCode;
-      const snapshot = { regularMinutes, overtimeMinutes, breakMinutes, attendanceWorkMinutes, attendanceBreakMinutes, regularLines, overtimeLines, employeeCode: employee.employeeCode, employeeName: [employee.firstName,employee.lastName].filter(Boolean).join(" "), departmentId: employee.departmentId, employmentType: employee.employmentType, period: { fromDate: args.fromDate, toDate: args.toDate }, earnings, deductions, grossPaise: gross, overtimePaise, deductionTotalPaise: deductionTotal, netPaise: net, payableUnits, payableMinutes, payableDays, generatedAt: Date.now(), ruleVersion: "orchid-payroll-v2", notes: employee.employmentType === "daily" ? "Each completed verified attendance day with payable minutes is counted as one daily unit. Partial-day proration is not applied." : employee.employmentType === "permanent" ? "Monthly salary is not prorated for joining, exit, unpaid leave or absence in this release." : "Regular hours are calculated from verified attendance, excluding breaks and capped at the scheduled shift end; post-shift time is paid only through approved overtime requests." };
+      const snapshot = { regularMinutes, overtimeMinutes, breakMinutes, attendanceWorkMinutes, attendanceBreakMinutes, regularLines, overtimeLines, employeeCode: employee.employeeCode, employeeName: [employee.firstName,employee.lastName].filter(Boolean).join(" "), departmentId: employee.departmentId, employmentType: employee.employmentType, period: { fromDate: args.fromDate, toDate: args.toDate }, earnings, deductions, grossPaise: gross, overtimePaise, deductionTotalPaise: deductionTotal, netPaise: net, payableUnits, payableMinutes, payableDays, generatedAt: Date.now(), ruleVersion: "orchid-payroll-v2", notes: employee.employmentType === "daily" ? "Each completed verified attendance day with payable minutes is counted as one daily unit. Partial-day proration is not applied." : employee.employmentType === "permanent" ? "Monthly salary is not prorated for joining, exit, unpaid leave or absence in this release." : "Regular hours use verified attendance within the scheduled shift; 30 minutes are deducted for shifts of eight hours or more. Post-shift time is paid only through approved overtime requests." };
       await ctx.db.insert("wageRecords", { organizationId: user.organizationId, wagePeriodId: periodId, employeeId: employee._id, employmentType: wageEmploymentType, payableUnits, ratePaise, grossPaise: gross, overtimePaise, adjustmentPaise: 0, totalPaise: net, earnings, deductions, payableMinutes, payableDays, payslipNumber, calculationSnapshot: snapshot, calculationVersion: "orchid-payroll-v2", status: "draft", createdAt: Date.now() });
             totalGross += gross; totalDeductions += deductionTotal; totalNet += net; employeeCount++;
     }
