@@ -241,7 +241,9 @@ export const generatePeriod = mutation({
           if (!rate) throw new Error("HOURLY_RATE_NOT_CONFIGURED:" + employee.employeeCode + ":" + day.workDate);
           payableMinutes += mins;
           regularMinutes += mins;
-          breakMinutes += shiftStartAt !== undefined && shiftEndAt !== undefined && shiftEndAt - shiftStartAt >= 8 * 60 * 60_000 ? 30 : 0;
+          breakMinutes += shiftStartAt !== undefined && shiftEndAt !== undefined
+            ? (shiftEndAt - shiftStartAt >= 8 * 60 * 60_000 ? 30 : 0)
+            : intervals.breaks.reduce((sum, pause) => sum + Math.max(0, Math.floor((pause.end - pause.start) / 60000)), 0);
           const regularAmount = money(mins * rate.amountPaise / 60);
           regularLines.push({ workDate: day.workDate, minutes: mins, ratePaise: rate.amountPaise, amountPaise: regularAmount });
           gross += regularAmount;
