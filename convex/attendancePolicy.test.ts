@@ -101,11 +101,11 @@ describe("attendance punch transitions", () => {
     expect(canTransitionAttendanceEvent("check_out", "check_in")).toBe(true);
   });
 
-  it("enables checkout only after check-in or a completed break", () => {
+  it("allows checkout after check-in, a completed break, or a legacy open break", () => {
     expect(canTransitionAttendanceEvent("check_in", "check_out")).toBe(true);
     expect(canTransitionAttendanceEvent("break_end", "check_out")).toBe(true);
     expect(canTransitionAttendanceEvent(undefined, "check_out")).toBe(false);
-    expect(canTransitionAttendanceEvent("break_start", "check_out")).toBe(false);
+    expect(canTransitionAttendanceEvent("break_start", "check_out")).toBe(true);
   });
 
   it("allows one break and blocks another after the first break ends", () => {
@@ -119,7 +119,7 @@ describe("attendance punch transitions", () => {
     expect(canTransitionAttendanceEvent("break_start", "break_end", true)).toBe(true);
   });
 
-  it("does not allow nested breaks, ending a break that is not active, or checkout while on break", () => {
+  it("does not allow nested breaks or ending a break that is not active", () => {
     expect(canTransitionAttendanceEvent("break_start", "break_start")).toBe(false);
     expect(canTransitionAttendanceEvent("check_in", "break_end")).toBe(false);
     expect(canTransitionAttendanceEvent("break_end", "break_end")).toBe(false);
