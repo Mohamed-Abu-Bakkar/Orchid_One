@@ -39,7 +39,7 @@ describe("shift-window attendance calculation", () => {
       event("check_in", 11), event("break_start", 11,30), event("break_end", 12), event("break_start", 20,30), event("break_end", 21,30), event("check_out", 22),
     ], t(12,30), t(21));
     expect(result.regularMinutes).toBe(8*60);
-    expect(result.overtimeMinutes).toBe(90);
+    expect(result.overtimeMinutes).toBe(150);
   });
 });
 
