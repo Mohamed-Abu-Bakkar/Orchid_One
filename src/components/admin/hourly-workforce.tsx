@@ -81,7 +81,7 @@ export function HourlyWorkforce() {
                 <td>{row.incomplete ? <span className="badge badge-warning">Incomplete punches</span>
                   : row.shiftIssue ? <span className="badge badge-warning">{row.shiftIssue}</span>
                   : row.pendingPunchReview ? <span className="badge badge-warning">Punch review pending</span>
-                  : <><span className="badge badge-success">Auto-calculated</span><small>Review only · no approval needed</small></>}
+                  : <><span className="badge badge-success">Auto-calculated</span><small>Review only · no approval needed</small></>}</td>
               </tr>;
             })}</tbody>
           </table>
