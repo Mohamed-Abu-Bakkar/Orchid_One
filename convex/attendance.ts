@@ -508,99 +508,45 @@ export const autoCheckoutAtDayEnd = internalMutation({
     const organizations = await ctx.db.query("organizations").collect();
     let checkedOut = 0;
     let skipped = 0;
-
     for (const organization of organizations) {
       const localToday = getOrganizationWorkDate(now, organization.timezone);
-            const previousDateValue = new Date(localToday + "T00:00:00.000Z");
-      previousDateValue.setUTCDate(previousDateValue.getUTCDate() - 1);
-      const workDate = previousDateValue.toISOString().slice(0, 10);
-      const dayStart = localDateTimeUtc(workDate, 0, organization.timezone);
       const dayEnd = localDateTimeUtc(localToday, 0, organization.timezone) - 1;
-
-      const employees = await ctx.db.query("employees")
-        .withIndex("by_org_status", q => q.eq("organizationId", organization._id).eq("status", "active"))
-        .collect();
-
+      const scanStart = dayEnd - 36 * 60 * 60 * 1000;
+      const employees = await ctx.db.query("employees").withIndex("by_org_status", q => q.eq("organizationId", organization._id).eq("status", "active")).collect();
       for (const employee of employees) {
-        const events = await ctx.db.query("attendanceEvents")
-          .withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", dayStart).lte("receivedAt", dayEnd))
-          .collect();
-        events.sort((a, b) => a.receivedAt - b.receivedAt);
-        const latest = [...events].reverse().find(event => event.reviewStatus !== "rejected");
-        if (!latest || latest.eventType === "check_out") continue;
-        if (latest.eventType !== "check_in" && latest.eventType !== "break_start" && latest.eventType !== "break_end") continue;
-
+        const events = await ctx.db.query("attendanceEvents").withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", scanStart).lte("receivedAt", dayEnd)).collect();
+        events.sort((x, y) => x.receivedAt - y.receivedAt);
+        const accepted = events.filter(event => event.reviewStatus !== "rejected");
+        let openCheckIn: any = null;
+        let openBreak = false;
+        for (const event of accepted) {
+          if (event.eventType === "check_in") { openCheckIn = event; openBreak = false; }
+          else if (event.eventType === "check_out") { openCheckIn = null; openBreak = false; }
+          else if (event.eventType === "break_start" && openCheckIn) openBreak = true;
+          else if (event.eventType === "break_end" && openCheckIn) openBreak = false;
+        }
+        if (!openCheckIn) continue;
+        if (accepted.some(event => event.reviewStatus === "pending")) { skipped++; continue; }
+        const workDate = getOrganizationWorkDate(openCheckIn.receivedAt, organization.timezone);
+        const assignments = await ctx.db.query("shiftAssignments").withIndex("by_employee_date", q => q.eq("employeeId", employee._id).eq("workDate", workDate)).collect();
+        if (assignments.length > 1) { skipped++; continue; }
+        const shiftId = assignments[0]?.shiftId ?? employee.defaultShiftId;
+        const shift = shiftId ? await ctx.db.get(shiftId) : null;
+        if (!shift || shift.organizationId !== organization._id || !shift.isActive || shift.startMinute < 0 || shift.startMinute >= 1440 || shift.endMinute < 0 || shift.endMinute > 1440 || shift.startMinute === shift.endMinute) { skipped++; continue; }
+        const shiftEndAt = localDateTimeUtc(workDate, shift.endMinute, organization.timezone) + (shift.endMinute < shift.startMinute ? 86400000 : 0);
+        if (shiftEndAt > dayEnd) continue;
         const location = await ctx.db.get(employee.locationId);
         if (!location || location.organizationId !== organization._id) { skipped++; continue; }
-
-        const hasOpenBreak = latest.eventType === "break_start";
-        const eventBase = {
-          organizationId: organization._id,
-          employeeId: employee._id,
-          locationId: location._id,
-          locationType: location.locationType ?? "physical" as const,
-          geofencePassed: true,
-          clientTimestamp: dayEnd,
-        };
-
-        if (hasOpenBreak) {
-          const breakEndAt = dayEnd - 1;
-          await ctx.db.insert("attendanceEvents", {
-            ...eventBase,
-            eventType: "break_end",
-            receivedAt: breakEndAt,
-            idempotencyKey: `system-midnight:${employee._id}:${workDate}:break_end`,
-            systemGenerated: true,
-            systemGeneratedReason: "Automatic end-of-day closure of an unclosed break",
-          });
-        }
-
-        const checkoutId = await ctx.db.insert("attendanceEvents", {
-          ...eventBase,
-          eventType: "check_out",
-          receivedAt: dayEnd,
-          idempotencyKey: `system-midnight:${employee._id}:${workDate}:check_out`,
-          systemGenerated: true,
-          systemGeneratedReason: "Automatic midnight checkout because the employee did not check out",
-        });
-
-        const refreshed = await refreshAttendanceDay(ctx, employee, organization, workDate);
-        const overtimeRequestId = !refreshed.pending && !refreshed.incomplete
-          ? await createDetectedOvertime(ctx, employee, organization, workDate, refreshed.events)
-          : null;
-
-        await ctx.db.insert("auditLogs", {
-          organizationId: organization._id,
-          action: "attendance.midnight_auto_checkout",
-          entityType: "attendanceEvent",
-          entityId: String(checkoutId),
-          metadata: {
-            employeeId: String(employee._id),
-            workDate,
-            checkoutAt: dayEnd,
-            closedOpenBreak: hasOpenBreak,
-            overtimeRequestId: overtimeRequestId ? String(overtimeRequestId) : null,
-            source: "scheduled_system_job",
-          },
-          createdAt: now,
-        });
-        if (overtimeRequestId) {
-          await ctx.db.insert("auditLogs", {
-            organizationId: organization._id,
-            action: "overtime.auto_detected",
-            entityType: "overtimeRequest",
-            entityId: String(overtimeRequestId),
-            metadata: { workDate, employeeCode: employee.employeeCode, source: "midnight_auto_checkout" },
-            createdAt: now,
-          });
-        }
+        const base = { organizationId: organization._id, employeeId: employee._id, locationId: location._id, locationType: (location.locationType ?? "physical") as "physical" | "remote", geofencePassed: true, clientTimestamp: dayEnd };
+        if (openBreak) await ctx.db.insert("attendanceEvents", { ...base, eventType: "break_end", receivedAt: dayEnd - 1, idempotencyKey: "system-midnight:" + employee._id + ":" + workDate + ":break_end", systemGenerated: true, systemGeneratedReason: "Automatic end-of-day closure of an unclosed break" });
+        const checkoutId = await ctx.db.insert("attendanceEvents", { ...base, eventType: "check_out", receivedAt: dayEnd, idempotencyKey: "system-midnight:" + employee._id + ":" + workDate + ":check_out", systemGenerated: true, systemGeneratedReason: "Automatic midnight checkout because the employee did not check out" });
+        await ctx.db.insert("auditLogs", { organizationId: organization._id, action: "attendance.midnight_auto_checkout", entityType: "attendanceEvent", entityId: String(checkoutId), metadata: { employeeId: String(employee._id), workDate, checkoutAt: dayEnd, scheduledShiftEndAt: shiftEndAt, closedOpenBreak: openBreak, overtimeSuppressed: true, source: "scheduled_system_job" }, createdAt: now });
         checkedOut++;
       }
     }
     return { checkedOut, skipped };
   },
 });
-
 
 /** One-time, auditable repair for explicitly selected historical workdays. Internal-only. */
 export const backfillMidnightCheckouts = internalMutation({
@@ -638,9 +584,9 @@ export const backfillMidnightCheckouts = internalMutation({
       if (latest.eventType === "break_start") await ctx.db.insert("attendanceEvents", { ...eventBase, eventType: "break_end", receivedAt: dayEnd - 1, idempotencyKey: `historical-midnight:${employee._id}:${workDate}:break_end`, systemGenerated: true, systemGeneratedReason: "Historical correction: automatically closed an unclosed break at workday end" });
       const checkoutId = await ctx.db.insert("attendanceEvents", { ...eventBase, eventType: "check_out", receivedAt: dayEnd, idempotencyKey: `historical-midnight:${employee._id}:${workDate}:check_out`, systemGenerated: true, systemGeneratedReason: "Historical correction: automatic checkout at organization-local day end" });
       const refreshed = await refreshAttendanceDay(ctx, employee, organization, workDate);
-      const overtimeRequestId = !refreshed.pending && !refreshed.incomplete ? await createDetectedOvertime(ctx, employee, organization, workDate, refreshed.events) : null;
-      await ctx.db.insert("auditLogs", { organizationId: organization._id, action: "attendance.historical_midnight_checkout", entityType: "attendanceEvent", entityId: String(checkoutId), metadata: { employeeCode: employee.employeeCode, workDate, checkoutAt: dayEnd, overtimeRequestId: overtimeRequestId ? String(overtimeRequestId) : null, correction: true }, createdAt: Date.now() });
-      results.push({ workDate, status: "checked_out", overtimeMinutes: overtimeRequestId ? (await ctx.db.get(overtimeRequestId) as any)?.requestedMinutes ?? 0 : 0 });
+      // System-generated historical checkout must never create overtime.
+      await ctx.db.insert("auditLogs", { organizationId: organization._id, action: "attendance.historical_midnight_checkout", entityType: "attendanceEvent", entityId: String(checkoutId), metadata: { employeeCode: employee.employeeCode, workDate, checkoutAt: dayEnd, overtimeSuppressed: true, correction: true }, createdAt: Date.now() });
+      results.push({ workDate, status: "checked_out" });
     }
     return { employeeCode: employee.employeeCode, results };
   },
