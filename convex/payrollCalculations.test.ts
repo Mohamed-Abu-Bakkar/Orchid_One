@@ -155,7 +155,8 @@ describe("hourly paid leave calculations", () => {
 
   it("caps leave pay to the scheduled paid time remaining after verified work", () => {
     expect(calculateScheduledLeaveMinutes(9 * 60, 17 * 60, 30, "full", 240)).toBe(210);
-    expect(calculateScheduledLeaveMinutes(9 * 60, 17 * 60, 30, "second_half", 240)).toBe(0);
+    expect(calculateScheduledLeaveMinutes(9 * 60, 17 * 60, 30, "second_half", 240)).toBe(210);
+    expect(calculateScheduledLeaveMinutes(9 * 60, 17 * 60, 30, "full", 450)).toBe(0);
   });
 
   it("returns zero when configured breaks consume the entire shift", () => {
