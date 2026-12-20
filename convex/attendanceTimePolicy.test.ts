@@ -92,6 +92,14 @@ describe("overnight shift windows", () => {
     expect(result.breakMinutes).toBe(30);
   });
 
+  it("allows checkout after a legacy open break without employee break controls", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 9), event("break_start", 12), event("check_out", 17),
+    ], t(9), t(17));
+    expect(result.regularMinutes).toBe(7 * 60 + 30);
+    expect(result.breakMinutes).toBe(30);
+  });
+
   it("does not deduct an automatic break for shifts shorter than eight hours", () => {
     const result = calculateShiftWorkBuckets([
       event("check_in", 9), event("check_out", 16),
