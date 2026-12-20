@@ -2,6 +2,7 @@ export interface TimedAttendanceEvent {
   eventType: "check_in" | "check_out" | "break_start" | "break_end";
   receivedAt: number;
   reviewStatus?: "pending" | "approved" | "rejected";
+  systemGenerated?: boolean;
 }
 
 type Interval = { start: number; end: number };
@@ -80,6 +81,6 @@ export function calculateShiftWorkBuckets(
     totalWorkMinutes: Math.floor(totalWorkMs / 60000),
     breakMinutes: Math.floor(totalBreakMs / 60000),
     regularMinutes: Math.floor(regularMs / 60000),
-    overtimeMinutes: withinShiftGrace ? 0 : Math.floor(Math.max(0, netWorkMs - regularMs) / 60000),
+    overtimeMinutes: withinShiftGrace || ordered.some(event => event.eventType === "check_out" && event.systemGenerated === true) ? 0 : Math.floor(Math.max(0, netWorkMs - regularMs) / 60000),
   };
 }
