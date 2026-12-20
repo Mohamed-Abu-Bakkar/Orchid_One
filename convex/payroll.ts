@@ -124,6 +124,8 @@ export const generatePeriod = mutation({
       ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", periodStart).lt("receivedAt", periodEnd + 2 * 86400000)).collect(),
       ctx.db.query("shiftAssignments").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).collect(),
       ctx.db.query("shifts").withIndex("by_org", q => q.eq("organizationId", user.organizationId)).collect(),
+      ctx.db.query("leaveRequests").withIndex("by_org_status", q => q.eq("organizationId", user.organizationId).eq("status", "approved")).collect(),
+      ctx.db.query("leaveTypes").withIndex("by_org", q => q.eq("organizationId", user.organizationId)).collect(),
     ]);
     const componentMap = new Map(components.map(c => [String(c._id), c]));
     const eventGroups = new Map<string, any[]>();
@@ -172,8 +174,10 @@ export const generatePeriod = mutation({
       const deductions: {label:string;amountPaise:number;reason?:string}[] = [];
       let gross = 0, overtimePaise = 0, ratePaise = 0, payableUnits = 0, payableMinutes = 0, payableDays = 0;
       let regularMinutes = 0, overtimeMinutes = 0, breakMinutes = 0, attendanceWorkMinutes = 0, attendanceBreakMinutes = 0;
+      let paidLeaveMinutes = 0, paidLeavePaise = 0;
       const regularLines: {workDate:string;minutes:number;ratePaise:number;amountPaise:number}[] = [];
       const overtimeLines: {workDate:string;minutes:number;ratePaise:number;multiplier:number;amountPaise:number}[] = [];
+      const paidLeaveLines: {workDate:string;leaveTypeName:string;portion:string;minutes:number;ratePaise:number;amountPaise:number;leaveRequestId:string;shiftId:string}[] = [];
       if (employee.employmentType === "permanent") {
         const configs = await ctx.db.query("employeeCompensation").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id).lte("effectiveFrom", args.toDate)).order("desc").collect();
         const config = configs.find(c => c.organizationId === user.organizationId);
@@ -250,6 +254,74 @@ export const generatePeriod = mutation({
           if (regularAmount > 0) earnings.push({ label: "Regular hours · " + day.workDate, amountPaise: regularAmount });
           ratePaise = rate.amountPaise;
         }
+        const leaveTypeMap = new Map(leaveTypes.map(type => [String(type._id), type]));
+        const employeeLeaveRequests = leaveRequests.filter(request =>
+          String(request.employeeId) === String(employee._id) &&
+          request.status === "approved" &&
+          leaveTypeMap.get(String(request.leaveTypeId))?.isPaid === true &&
+          request.fromDate <= args.toDate && request.toDate >= args.fromDate
+        );
+        const paidLeaveSelections: {workDate:string;portion:string;request:any;leaveType:any}[] = [];
+        for (const request of employeeLeaveRequests) {
+          const leaveType = leaveTypeMap.get(String(request.leaveTypeId));
+          if (!leaveType) continue;
+          const selections = Array.isArray(request.daySelections) && request.daySelections.length
+            ? request.daySelections
+            : (() => {
+                const rows: {date:string;portion:string}[] = [];
+                for (let date = request.fromDate; date <= request.toDate; date = new Date(Date.parse(date + "T00:00:00.000Z") + 86400000).toISOString().slice(0, 10)) rows.push({ date, portion: "full" });
+                return rows;
+              })();
+          for (const selection of selections) {
+            if (selection.date >= args.fromDate && selection.date <= args.toDate) {
+              paidLeaveSelections.push({ workDate: selection.date, portion: selection.portion, request, leaveType });
+            }
+          }
+        }
+        const regularMinutesByDate = new Map(regularLines.map(line => [line.workDate, line.minutes]));
+        for (const selection of paidLeaveSelections) {
+          const key = String(employee._id) + ":" + selection.workDate;
+          const assignments = assignmentMap.get(key) ?? [];
+          if (assignments.length > 1) throw new Error("MULTIPLE_SHIFTS_CONFIGURED_FOR_HOURLY_PAYROLL:" + employee.employeeCode + ":" + selection.workDate);
+          const shiftId = assignments[0]?.shiftId ?? employee.defaultShiftId;
+          if (!shiftId) continue;
+          const shift = shiftMap.get(String(shiftId));
+          if (!shift || shift.organizationId !== user.organizationId || !shift.isActive) {
+            throw new Error("INVALID_SHIFT_CONFIGURATION:" + employee.employeeCode + ":" + selection.workDate);
+          }
+          if (!Number.isInteger(shift.startMinute) || !Number.isInteger(shift.endMinute) ||
+              shift.startMinute < 0 || shift.startMinute >= 1440 || shift.endMinute < 0 || shift.endMinute > 1440 ||
+              shift.startMinute === shift.endMinute || !Number.isFinite(shift.breakMinutes) || shift.breakMinutes < 0) {
+            throw new Error("INVALID_SHIFT_CONFIGURATION:" + employee.employeeCode + ":" + selection.workDate);
+          }
+          const grossShiftMinutes = shift.endMinute > shift.startMinute
+            ? shift.endMinute - shift.startMinute
+            : 1440 - shift.startMinute + shift.endMinute;
+          const scheduledPaidMinutes = Math.max(0, grossShiftMinutes - shift.breakMinutes);
+          const requestedMinutes = selection.portion === "full" ? scheduledPaidMinutes : Math.floor(scheduledPaidMinutes / 2);
+          const remainingMinutes = Math.max(0, scheduledPaidMinutes - (regularMinutesByDate.get(selection.workDate) ?? 0));
+          const minutes = Math.min(requestedMinutes, remainingMinutes);
+          if (minutes <= 0) continue;
+          const rate = rates.find(r => r.organizationId === user.organizationId && r.employmentType === "hourly" && r.effectiveFrom <= selection.workDate && (!r.effectiveTo || r.effectiveTo >= selection.workDate));
+          if (!rate || rate.amountPaise <= 0) throw new Error("HOURLY_RATE_NOT_CONFIGURED:" + employee.employeeCode + ":" + selection.workDate);
+          const amountPaise = money(minutes * rate.amountPaise / 60);
+          if (amountPaise <= 0) continue;
+          paidLeaveMinutes += minutes;
+          paidLeavePaise += amountPaise;
+          gross += amountPaise;
+          paidLeaveLines.push({
+            workDate: selection.workDate,
+            leaveTypeName: selection.leaveType.name,
+            portion: selection.portion,
+            minutes,
+            ratePaise: rate.amountPaise,
+            amountPaise,
+            leaveRequestId: String(selection.request._id),
+            shiftId: String(shift._id),
+          });
+          earnings.push({ label: "Paid leave · " + selection.workDate + " · " + selection.leaveType.name, amountPaise });
+          ratePaise = rate.amountPaise;
+        }
         const approvedOvertime = overtime.filter(r => String(r.employeeId) === String(employee._id) && r.status === "approved");
         for (const request of approvedOvertime) {
           const mins = request.approvedMinutes ?? 0;
@@ -275,7 +347,7 @@ export const generatePeriod = mutation({
       const wageEmploymentType = employee.employmentType === "permanent" ? "monthly" : employee.employmentType === "hourly" || employee.employmentType === "daily" ? employee.employmentType : null;
       if (!wageEmploymentType) continue;
       const payslipNumber = "ORC-" + args.toDate.replaceAll("-","") + "-" + employee.employeeCode;
-      const snapshot = { regularMinutes, overtimeMinutes, breakMinutes, attendanceWorkMinutes, attendanceBreakMinutes, regularLines, overtimeLines, employeeCode: employee.employeeCode, employeeName: [employee.firstName,employee.lastName].filter(Boolean).join(" "), departmentId: employee.departmentId, employmentType: employee.employmentType, period: { fromDate: args.fromDate, toDate: args.toDate }, earnings, deductions, grossPaise: gross, overtimePaise, deductionTotalPaise: deductionTotal, netPaise: net, payableUnits, payableMinutes, payableDays, generatedAt: Date.now(), ruleVersion: "orchid-payroll-v2", notes: employee.employmentType === "daily" ? "Each completed verified attendance day with payable minutes is counted as one daily unit. Partial-day proration is not applied." : employee.employmentType === "permanent" ? "Monthly salary is not prorated for joining, exit, unpaid leave or absence in this release." : "Regular hours use verified attendance within the scheduled shift; 30 minutes are deducted for shifts of eight hours or more. Post-shift time is paid only through approved overtime requests." };
+      const snapshot = { regularMinutes, overtimeMinutes, breakMinutes, attendanceWorkMinutes, attendanceBreakMinutes, paidLeaveMinutes, paidLeavePaise, paidLeaveLines, regularLines, overtimeLines, employeeCode: employee.employeeCode, employeeName: [employee.firstName,employee.lastName].filter(Boolean).join(" "), departmentId: employee.departmentId, employmentType: employee.employmentType, period: { fromDate: args.fromDate, toDate: args.toDate }, earnings, deductions, grossPaise: gross, overtimePaise, deductionTotalPaise: deductionTotal, netPaise: net, payableUnits, payableMinutes, payableDays, generatedAt: Date.now(), ruleVersion: "orchid-payroll-v2", notes: employee.employmentType === "daily" ? "Each completed verified attendance day with payable minutes is counted as one daily unit. Partial-day proration is not applied." : employee.employmentType === "permanent" ? "Monthly salary is not prorated for joining, exit, unpaid leave or absence in this release." : "Regular hours use verified attendance within the scheduled shift; 30 minutes are deducted for shifts of eight hours or more. Post-shift time is paid only through approved overtime requests." };
       await ctx.db.insert("wageRecords", { organizationId: user.organizationId, wagePeriodId: periodId, employeeId: employee._id, employmentType: wageEmploymentType, payableUnits, ratePaise, grossPaise: gross, overtimePaise, adjustmentPaise: 0, totalPaise: net, earnings, deductions, payableMinutes, payableDays, payslipNumber, calculationSnapshot: snapshot, calculationVersion: "orchid-payroll-v2", status: "draft", createdAt: Date.now() });
             totalGross += gross; totalDeductions += deductionTotal; totalNet += net; employeeCount++;
     }
