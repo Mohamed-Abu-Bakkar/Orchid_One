@@ -41,6 +41,11 @@ export function calculateVerifiedWorkIntervals(events: Array<{ eventType: string
     } else if (event.eventType === "check_out") {
       if (checkIn === null || event.receivedAt <= checkIn) return null;
       work.push({ start: checkIn, end: event.receivedAt });
+      if (breakStart !== null) {
+        if (event.receivedAt <= breakStart) return null;
+        breaks.push({ start: breakStart, end: event.receivedAt });
+        breakStart = null;
+      }
       checkIn = null;
     } else if (event.eventType === "break_start") {
       if (checkIn === null || breakStart !== null) return null;
