@@ -287,7 +287,7 @@ export const hourlyAdminData = query({
       const shiftEndAt = shiftWindow?.endAt;
       const buckets = !incomplete && !pendingPunchReview
         ? calculateShiftWorkBuckets(dayEvents, shiftStartAt, shiftEndAt)
-        : { regularMinutes: 0 };
+        : { totalWorkMinutes: 0, breakMinutes: 0, regularMinutes: 0, overtimeMinutes: 0 };
       const review = reviewMap.get(key);
       const dayOvertimeRequests = overtimeMap.get(key) ?? [];
       const approvedOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + (request.approvedMinutes ?? 0), 0);
