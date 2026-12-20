@@ -64,6 +64,18 @@ describe("overnight shift windows", () => {
     expect(result.breakMinutes).toBe(30);
   });
 
+
+  it("pays only scheduled overnight hours when the system closes an open session at the following midnight", () => {
+    const nextDay = (hour:number, minute=0) => Date.UTC(2026, 10, 17, hour, minute);
+    const followingMidnight = Date.UTC(2026, 10, 18, 0) - 1;
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 22),
+      { eventType: "check_out", receivedAt: followingMidnight, systemGenerated: true },
+    ], t(22), nextDay(6));
+    expect(result.regularMinutes).toBe(8 * 60);
+    expect(result.overtimeMinutes).toBe(0);
+  });
+
   it("supports a shift ending at midnight", () => {
     const window = getShiftWindow(t(0), 16 * 60, 1440);
     expect(window.endAt).toBe(Date.UTC(2026, 10, 17, 0));
