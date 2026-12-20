@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateRegularMinutes,
+  calculateScheduledLeaveMinutes,
   calculateVerifiedWorkIntervals,
   localDateTimeUtc,
 } from "./payrollCalculations";
@@ -137,4 +138,32 @@ describe("hourly payroll attendance calculations", () => {
     expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 19);
   });
 
+});
+describe("hourly paid leave calculations", () => {
+  it("pays a full scheduled shift after configured unpaid breaks", () => {
+    expect(calculateScheduledLeaveMinutes(9 * 60, 15 * 60, 30, "full")).toBe(330);
+  });
+
+  it("pays half of the scheduled paid shift for either half-day portion", () => {
+    expect(calculateScheduledLeaveMinutes(9 * 60, 15 * 60, 30, "first_half")).toBe(165);
+    expect(calculateScheduledLeaveMinutes(9 * 60, 15 * 60, 30, "second_half")).toBe(165);
+  });
+
+  it("supports overnight shifts", () => {
+    expect(calculateScheduledLeaveMinutes(22 * 60, 6 * 60, 30, "full")).toBe(450);
+  });
+
+  it("caps leave pay to the scheduled paid time remaining after verified work", () => {
+    expect(calculateScheduledLeaveMinutes(9 * 60, 17 * 60, 30, "full", 240)).toBe(210);
+    expect(calculateScheduledLeaveMinutes(9 * 60, 17 * 60, 30, "second_half", 240)).toBe(0);
+  });
+
+  it("returns zero when configured breaks consume the entire shift", () => {
+    expect(calculateScheduledLeaveMinutes(9 * 60, 10 * 60, 60, "full")).toBe(0);
+  });
+
+  it("rejects invalid shift configurations", () => {
+    expect(() => calculateScheduledLeaveMinutes(9 * 60, 9 * 60, 0, "full")).toThrow("INVALID_SCHEDULED_LEAVE_SHIFT");
+    expect(() => calculateScheduledLeaveMinutes(9 * 60, 17 * 60, -1, "full")).toThrow("INVALID_SCHEDULED_LEAVE_SHIFT");
+  });
 });
