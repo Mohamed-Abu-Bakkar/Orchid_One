@@ -94,6 +94,16 @@ describe("hourly payroll attendance calculations", () => {
     expect(calculateRegularMinutes(intervals!, at(22), nextDaySix)).toBe(7 * 60 + 30);
   });
 
+  it("closes a legacy open break at checkout for payroll calculation", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(9), locationType: "remote" },
+      { eventType: "break_start", receivedAt: at(12), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(17), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(17))).toBe(7 * 60 + 30);
+  });
+
   it("does not deduct an automatic break for a shift shorter than eight hours", () => {
     const intervals = calculateVerifiedWorkIntervals([
       { eventType: "check_in", receivedAt: at(9), locationType: "remote" },
