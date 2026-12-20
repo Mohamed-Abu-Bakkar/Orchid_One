@@ -98,7 +98,7 @@ async function createDetectedOvertime(ctx: any, employee: any, organization: any
 
 export const recordPunch = mutation({
   args: {
-    eventType: v.union(v.literal("check_in"), v.literal("check_out"), v.literal("break_start"), v.literal("break_end")),
+    eventType: v.union(v.literal("check_in"), v.literal("check_out")),
     latitude: v.optional(v.number()), longitude: v.optional(v.number()), accuracyM: v.optional(v.number()),
     clientTimestamp: v.number(), idempotencyKey: v.string(),
   },
@@ -169,9 +169,6 @@ export const recordPunch = mutation({
     const lastEventType = latestToday?.eventType as "check_in" | "check_out" | "break_start" | "break_end" | undefined;
     if (!canTransitionAttendanceEvent(lastEventType, args.eventType, hasCompletedBreak)) {
       if (args.eventType === "check_in") throw new Error("ALREADY_CHECKED_IN");
-      if (args.eventType === "break_start") throw new Error("BREAK_NOT_AVAILABLE");
-      if (args.eventType === "break_end") throw new Error("NO_ACTIVE_BREAK");
-      if (args.eventType === "check_out" && lastEventType === "break_start") throw new Error("END_BREAK_BEFORE_CHECKOUT");
       throw new Error("NOT_CHECKED_IN");
     }
 
