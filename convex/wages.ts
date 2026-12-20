@@ -302,6 +302,7 @@ export const hourlyAdminData = query({
         automaticBreakMinutes: validShift ? buckets.breakMinutes : 0,
         firstCheckInAt: dayEvents.find(event => event.eventType === "check_in")?.receivedAt ?? null,
         lastCheckOutAt: [...dayEvents].reverse().find(event => event.eventType === "check_out")?.receivedAt ?? null,
+        systemGeneratedCheckout: [...dayEvents].reverse().find(event => event.eventType === "check_out")?.systemGenerated ?? false,
         recordedWorkMinutes: Math.max(0, attendanceMinutes - breakMinutes),
         shiftName: validShift ? shift.name : null,
         shiftStartMinute: validShift ? shift.startMinute : null,
