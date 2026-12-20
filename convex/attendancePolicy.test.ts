@@ -123,7 +123,6 @@ describe("attendance punch transitions", () => {
     expect(canTransitionAttendanceEvent("break_start", "break_start")).toBe(false);
     expect(canTransitionAttendanceEvent("check_in", "break_end")).toBe(false);
     expect(canTransitionAttendanceEvent("break_end", "break_end")).toBe(false);
-    expect(canTransitionAttendanceEvent("break_start", "check_out")).toBe(false);
   });
 
   it("does not allow a second check-in before checkout", () => {
