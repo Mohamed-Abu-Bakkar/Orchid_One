@@ -203,7 +203,7 @@ export const hourlyAdminData = query({
     const [rateSets, reviews, events, overtimeRequests, assignmentSets] = await Promise.all([
       Promise.all(employees.map(employee => ctx.db.query("wageRates").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id)).collect())),
       ctx.db.query("hourlyWageReviews").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
-      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(args.fromDate, org.timezone)).lt("receivedAt", dateStartUtc(twoDaysAfterToDate, org.timezone))).take(5001),
+      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(previousDate, org.timezone)).lt("receivedAt", dateStartUtc(twoDaysAfterToDate, org.timezone))).take(5001),
       ctx.db.query("overtimeRequests").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
       Promise.all(assignmentDates.map(workDate => ctx.db.query("shiftAssignments").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).eq("workDate", workDate)).collect())),
     ]);
@@ -230,26 +230,36 @@ export const hourlyAdminData = query({
       return { date: values.year + "-" + values.month + "-" + values.day, minute: Number(values.hour) * 60 + Number(values.minute) };
     };
     const eventGroups = new Map<string, any[]>();
+    const employeeEvents = new Map<string, any[]>();
     for (const event of events) {
-      const employee = employeeMap.get(String(event.employeeId));
-      if (!employee) continue;
-      const local = localDateTime(event.receivedAt);
-      let workDate = local.date;
-      const priorDate = new Date(Date.parse(local.date + "T00:00:00Z") - 86400000).toISOString().slice(0,10);
-      const priorShiftId = assignmentMap.get(String(employee._id) + ":" + priorDate) ?? (employee.defaultShiftId ? String(employee.defaultShiftId) : null);
-      if (priorShiftId) {
-        const priorShift = await getShift(priorShiftId);
-        if (priorShift && priorShift.organizationId === user.organizationId && priorShift.isActive &&
-            priorShift.startMinute > priorShift.endMinute) {
-          const priorShiftEnd = dateStartUtc(priorDate, org.timezone) + (priorShift.endMinute * 60000) + 86400000;
-          if (local.minute < priorShift.endMinute || ((event.eventType === "check_out" || event.eventType === "break_end") && event.receivedAt <= priorShiftEnd + 12 * 60 * 60000)) workDate = priorDate;
+      const employeeId = String(event.employeeId);
+      if (!employeeMap.has(employeeId)) continue;
+      const list = employeeEvents.get(employeeId) ?? [];
+      list.push(event);
+      employeeEvents.set(employeeId, list);
+    }
+    // Attribute every event in an open attendance session to the check-in's
+    // work date. This keeps an overnight shift's next-day break/checkout with
+    // its originating shift, including a system checkout at the following midnight.
+    for (const [employeeId, employeeDayEvents] of employeeEvents) {
+      employeeDayEvents.sort((a, b) => a.receivedAt - b.receivedAt);
+      let activeWorkDate: string | null = null;
+      for (const event of employeeDayEvents) {
+        const localDate = localDateTime(event.receivedAt).date;
+        if (event.eventType === "check_in" && event.reviewStatus !== "rejected") {
+          if (activeWorkDate === null) activeWorkDate = localDate;
+        }
+        const workDate = activeWorkDate ?? localDate;
+        if (workDate >= args.fromDate && workDate <= args.toDate) {
+          const key = employeeId + ":" + workDate;
+          const group = eventGroups.get(key) ?? [];
+          group.push(event);
+          eventGroups.set(key, group);
+        }
+        if (event.eventType === "check_out" && event.reviewStatus !== "rejected") {
+          activeWorkDate = null;
         }
       }
-      if (workDate < args.fromDate || workDate > args.toDate) continue;
-      const key = String(event.employeeId) + ":" + workDate;
-      const group = eventGroups.get(key) ?? [];
-      group.push(event);
-      eventGroups.set(key, group);
     }
     const reviewMap = new Map(reviews.map(review => [String(review.employeeId) + ":" + review.workDate, review]));
     const overtimeMap = new Map<string, typeof overtimeRequests>();
