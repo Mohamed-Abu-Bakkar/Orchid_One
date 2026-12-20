@@ -97,3 +97,25 @@ export function calculateRegularMinutes(
   }
   return Math.floor(payableMs / 60000);
 }
+
+export function calculateScheduledLeaveMinutes(
+  startMinute: number,
+  endMinute: number,
+  breakMinutes: number,
+  portion: "full" | "first_half" | "second_half",
+  alreadyWorkedMinutes = 0,
+) {
+  if (
+    !Number.isInteger(startMinute) || startMinute < 0 || startMinute >= 1440 ||
+    !Number.isInteger(endMinute) || endMinute < 0 || endMinute > 1440 ||
+    startMinute === endMinute ||
+    !Number.isFinite(breakMinutes) || breakMinutes < 0 ||
+    !Number.isFinite(alreadyWorkedMinutes) || alreadyWorkedMinutes < 0
+  ) throw new Error("INVALID_SCHEDULED_LEAVE_SHIFT");
+  const shiftMinutes = endMinute > startMinute
+    ? endMinute - startMinute
+    : 1440 - startMinute + endMinute;
+  const paidShiftMinutes = Math.max(0, shiftMinutes - breakMinutes);
+  const requestedMinutes = portion === "full" ? paidShiftMinutes : Math.floor(paidShiftMinutes / 2);
+  return Math.min(requestedMinutes, Math.max(0, paidShiftMinutes - alreadyWorkedMinutes));
+}
