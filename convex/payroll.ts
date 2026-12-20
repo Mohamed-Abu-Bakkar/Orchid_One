@@ -2,7 +2,7 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireIdentity, requireOrganizationAdmin } from "./lib/auth";
 import { canDeletePayrollPeriod, isEmployeeEligibleForPayrollPeriod } from "./lib/rolePolicy";
-import { calculateRegularMinutes, calculateVerifiedWorkIntervals, localDateTimeUtc } from "./payrollCalculations";
+import { calculateRegularMinutes, calculateScheduledLeaveMinutes, calculateVerifiedWorkIntervals, localDateTimeUtc } from "./payrollCalculations";
 import { getShiftWindow } from "./attendanceTimePolicy";
 
 function validDate(value: string) {
@@ -279,6 +279,7 @@ export const generatePeriod = mutation({
           }
         }
         const regularMinutesByDate = new Map(regularLines.map(line => [line.workDate, line.minutes]));
+        const paidLeaveMinutesByDate = new Map<string, number>();
         for (const selection of paidLeaveSelections) {
           const key = String(employee._id) + ":" + selection.workDate;
           const assignments = assignmentMap.get(key) ?? [];
@@ -289,24 +290,25 @@ export const generatePeriod = mutation({
           if (!shift || shift.organizationId !== user.organizationId || !shift.isActive) {
             throw new Error("INVALID_SHIFT_CONFIGURATION:" + employee.employeeCode + ":" + selection.workDate);
           }
-          if (!Number.isInteger(shift.startMinute) || !Number.isInteger(shift.endMinute) ||
-              shift.startMinute < 0 || shift.startMinute >= 1440 || shift.endMinute < 0 || shift.endMinute > 1440 ||
-              shift.startMinute === shift.endMinute || !Number.isFinite(shift.breakMinutes) || shift.breakMinutes < 0) {
+          let minutes: number;
+          try {
+            minutes = calculateScheduledLeaveMinutes(
+              shift.startMinute,
+              shift.endMinute,
+              shift.breakMinutes,
+              selection.portion as "full" | "first_half" | "second_half",
+              (regularMinutesByDate.get(selection.workDate) ?? 0) + (paidLeaveMinutesByDate.get(selection.workDate) ?? 0),
+            );
+          } catch {
             throw new Error("INVALID_SHIFT_CONFIGURATION:" + employee.employeeCode + ":" + selection.workDate);
           }
-          const grossShiftMinutes = shift.endMinute > shift.startMinute
-            ? shift.endMinute - shift.startMinute
-            : 1440 - shift.startMinute + shift.endMinute;
-          const scheduledPaidMinutes = Math.max(0, grossShiftMinutes - shift.breakMinutes);
-          const requestedMinutes = selection.portion === "full" ? scheduledPaidMinutes : Math.floor(scheduledPaidMinutes / 2);
-          const remainingMinutes = Math.max(0, scheduledPaidMinutes - (regularMinutesByDate.get(selection.workDate) ?? 0));
-          const minutes = Math.min(requestedMinutes, remainingMinutes);
           if (minutes <= 0) continue;
           const rate = rates.find(r => r.organizationId === user.organizationId && r.employmentType === "hourly" && r.effectiveFrom <= selection.workDate && (!r.effectiveTo || r.effectiveTo >= selection.workDate));
           if (!rate || rate.amountPaise <= 0) throw new Error("HOURLY_RATE_NOT_CONFIGURED:" + employee.employeeCode + ":" + selection.workDate);
           const amountPaise = money(minutes * rate.amountPaise / 60);
           if (amountPaise <= 0) continue;
           paidLeaveMinutes += minutes;
+          paidLeaveMinutesByDate.set(selection.workDate, (paidLeaveMinutesByDate.get(selection.workDate) ?? 0) + minutes);
           paidLeavePaise += amountPaise;
           gross += amountPaise;
           paidLeaveLines.push({
