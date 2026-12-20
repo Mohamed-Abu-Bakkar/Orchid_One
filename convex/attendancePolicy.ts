@@ -51,7 +51,7 @@ export function canTransitionAttendanceEvent(
   hasCompletedBreak = false,
 ): boolean {
   if (nextEventType === "check_in") return !lastEventType || lastEventType === "check_out";
-  if (nextEventType === "check_out") return Boolean(lastEventType && lastEventType !== "check_out" && lastEventType !== "break_start");
+  if (nextEventType === "check_out") return Boolean(lastEventType && lastEventType !== "check_out");
   if (nextEventType === "break_start") return Boolean(lastEventType && lastEventType !== "check_out" && lastEventType !== "break_start" && !hasCompletedBreak);
   return lastEventType === "break_start";
 }
