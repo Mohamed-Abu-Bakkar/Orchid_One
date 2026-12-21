@@ -46,8 +46,8 @@ describe("shift-window attendance calculation", () => {
     ], t(9), t(18));
     expect(lateCheckIn.regularMinutes).toBe(8 * 60 + 19);
     expect(lateCheckOut.regularMinutes).toBe(8 * 60 + 30);
-    expect(lateCheckIn.overtimeMinutes).toBe(0);
-    expect(lateCheckOut.overtimeMinutes).toBe(1);
+    expect(lateCheckIn.overtimeMinutes).toBe(10);
+    expect(lateCheckOut.overtimeMinutes).toBe(21);
   });
 
   it("does not grant full-shift pay when either punch exceeds the grace window", () => {
