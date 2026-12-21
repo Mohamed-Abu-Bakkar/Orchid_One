@@ -7,6 +7,7 @@ import { api } from "@/../convex/_generated/api";
 import { authClient } from "@/lib/auth-client";
 import { ChangePassword } from "@/components/auth/change-password";
 import { AdminErrorBoundary } from "@/components/admin/admin-error-boundary";
+import { AdminStatusProvider, useAdminStatus } from "@/components/admin/admin-status";
 import { PolicyManagement } from "@/components/admin/policy-management";
 import { CompanyDocumentManagement } from "@/components/admin/company-document-management";
 import { EmployeeDocumentReview } from "@/components/admin/employee-document-review";
@@ -42,14 +43,17 @@ const groups = [
 const titles: Record<string, [string, string]> = { dashboard: ["Dashboard", "Overview"], employees: ["People", "Employees"], onboarding: ["People", "Onboarding"], documents: ["People", "Documents"], attendance: ["Workforce", "Attendance"], "attendance-exceptions": ["Workforce", "Attendance Reviews"], hourly: ["Workforce", "Hourly Workforce"], overtime: ["Workforce", "Overtime"], wages: ["Workforce", "Wage Management"], payroll: ["Workforce", "Payroll"], shifts: ["Workforce", "Shifts & Schedules"], "teams-work": ["Workforce", "Work Assignment"], leave: ["Employee Experience", "Leave"], performance: ["Employee Experience", "Performance"], organization: ["Organization", "Departments"], locations: ["Organization", "Locations"], policies: ["Organization", "Policies"], holidays: ["Organization", "Holidays"], muhurtham: ["Organization", "Muhurtham Calendar"], reports: ["Reports", "Reports"], users: ["Settings", "User Management"], settings: ["Settings", "Organization Settings"], };
 const descriptions: Record<string, string> = { employees: "Employee profiles, employment details and records", onboarding: "Joining workflows and employee activation", documents: "Secure employee document records", attendance: "GPS check-in, check-out and attendance exceptions", "attendance-exceptions": "Review unresolved attendance events and geofence exceptions that can block employee punches", hourly: "Hourly workforce registration and work hours", overtime: "Overtime requests, review and approval", wages: "Hourly rate configuration and permanent employee compensation", payroll: "Configured pay periods, payroll calculation, approval and employee payslips", shifts: "Shift definitions, assignments and schedules", "teams-work": "Categorized tasks, reusable templates and employee assignments", leave: "Leave applications, balances and approvals", performance: "Performance reviews and appraisal records", organization: "Departments, reporting lines and organization structure", locations: "Workplace addresses and GPS geofence configuration", policies: "Company policies and procedures", holidays: "Holiday calendar and working days", muhurtham: "Manage Tamil Muhurtham dates and auspicious timings", reports: "Employee, attendance, leave and wage reports", users: "Application users and account access", settings: "Organization profile and application configuration", };
 
-export default function AdminShell() {
+export default function AdminShell() { return <AdminStatusProvider><AdminShellContent /></AdminStatusProvider>; }
+
+function AdminShellContent() {
     const router = useRouter();
     const session = authClient.useSession();
     const account = useQuery(api.account.getMyAccountStatus, session.data ? {} : "skip");
     const displayName = session.data?.user?.name?.trim() || session.data?.user?.email?.split("@")[0] || "Administrator";
     const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join("") || "AD";
+    const { error: notifyError } = useAdminStatus();
     const [signingOut, setSigningOut] = useState(false);
-    const logout = async () => { if (signingOut) return; setSigningOut(true); try { await authClient.signOut(); router.replace("/login"); router.refresh(); } catch (error) { console.error("[Orchid One][Auth] Sign out failed:", error); setNotice("Could not sign out. Please try again."); setSigningOut(false); } };
+    const logout = async () => { if (signingOut) return; setSigningOut(true); try { await authClient.signOut(); router.replace("/login"); router.refresh(); } catch (error) { console.error("[Orchid One][Auth] Sign out failed:", error); notifyError("Could not sign out. Please try again."); setSigningOut(false); } };
     const [active, setActive] = useState("dashboard"), [open, setOpen] = useState(false), [notice, setNotice] = useState("");
     const [selectedEmployeeId, setSelectedEmployeeId] = useState<any>(null);
     const title = titles[active] || ["Orchid One", "Overview"];

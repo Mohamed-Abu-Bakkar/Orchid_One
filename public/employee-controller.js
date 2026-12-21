@@ -1092,15 +1092,15 @@
 
 
       const allAcceptedEvents = attendance.filter(event => event.geofencePassed || event.reviewStatus === "approved");
-      const timeZone = workspace.timeZone || "Asia/Kolkata";
-      const dayKey = value => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(value));
+      const historyTimeZone = workspace.historyTimeZone || "Asia/Kolkata";
+      const dayKey = value => new Intl.DateTimeFormat("en-CA", { historyTimeZone }).format(new Date(value));
       const localShiftBoundary = (date, minute) => {
         const [year, month, day] = date.split("-").map(Number);
         const target = Date.UTC(year, month - 1, day, Math.floor(minute / 60), minute % 60);
         let guess = target;
         for (let attempt = 0; attempt < 3; attempt++) {
           const parts = new Intl.DateTimeFormat("en-CA", {
-            timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+            historyTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
             hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
           }).formatToParts(new Date(guess));
           const values = Object.fromEntries(parts.map(part => [part.type, part.value]));

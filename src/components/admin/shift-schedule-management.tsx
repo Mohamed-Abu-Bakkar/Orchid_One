@@ -1,6 +1,7 @@
 "use client";
 
 import { getAdminErrorMessage } from "@/lib/admin-errors";
+import { useAdminStatus } from "@/components/admin/admin-status";
 import {useMemo,useState} from "react";
 import {useMutation,useQuery} from "convex/react";
 import {api} from "@/../convex/_generated/api";
@@ -11,18 +12,18 @@ const time=(value:number)=>`${String(Math.floor(value/60)%24).padStart(2,"0")}:$
 const label=(start:number,end:number)=>end<=start?`${time(start)} – ${time(end)} (+1 day)`:`${time(start)} – ${time(end)}`;
 export function ShiftScheduleManagement(){
  const [date,setDate]=useState(today),[employeeId,setEmployeeId]=useState(""),[defaultShiftId,setDefaultShiftId]=useState(""),[shiftIds,setShiftIds]=useState<string[]>([]);
- const [name,setName]=useState(""),[start,setStart]=useState("09:00"),[end,setEnd]=useState("18:00"),[breakMinutes,setBreakMinutes]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
+ const { success, error: notifyError } = useAdminStatus();
+ const [name,setName]=useState(""),[start,setStart]=useState("09:00"),[end,setEnd]=useState("18:00"),[breakMinutes,setBreakMinutes]=useState(""),[busy,setBusy]=useState(false);
  const data=useQuery(api.teamsWork.adminWorkspace,{workDate:date});const account=useQuery(api.account.getMyAccountStatus,{});
  const create=useMutation(api.teamsWork.createShift),updateShift=useMutation(api.adminCrud.updateShift),saveDefault=useMutation(api.teamsWork.setEmployeeDefaultShift),saveDate=useMutation(api.teamsWork.setEmployeeShiftsForDate),archive=useMutation(api.teamsWork.archiveShift);
  const employee=data?.employees.find((e:any)=>e._id===employeeId);
  const activeShifts=data?.shifts??[];
  const selectedShifts=useMemo(()=>activeShifts.filter((s:any)=>shiftIds.includes(s._id)),[activeShifts,shiftIds]);
- async function action(fn:()=>Promise<unknown>,success:string){setBusy(true);setError("");setNotice("");try{await fn();setNotice(success);}catch(e){setError(getAdminErrorMessage(e, "The operation could not be completed."));}finally{setBusy(false);}}
+ async function action(fn:()=>Promise<unknown>,message:string){setBusy(true);try{await fn();success(message);}catch(e){notifyError(getAdminErrorMessage(e, "The operation could not be completed."));}finally{setBusy(false);}}
  if(data===undefined)return <section className="sec"><p className="sub">Loading shift schedules…</p></section>;
  if(account?.role==="supervisor")return <section className="sec"><div className="page-head"><div><h2 className="t-h1" style={{fontSize:22}}>Shifts & schedules</h2><p className="sub">Read-only view of configured shifts and employee schedules.</p></div></div><div className="panel"><div className="panel-head"><b>Shift templates</b></div><div className="panel-body">{activeShifts.map((s:any)=><p key={s._id}>{s.name} · {label(s.startMinute,s.endMinute)} · {s.breakMinutes} min break</p>)}</div></div><div className="panel mt-4"><div className="panel-head"><b>Schedule roster · {date}</b></div><div className="employee-directory-table-wrap"><table className="employee-directory-table"><thead><tr><th>Employee</th><th>Default shift</th><th>Effective schedule</th></tr></thead><tbody>{data.employees.map((e:any)=><tr key={e._id}><td>{e.name} · {e.employeeCode}</td><td>{activeShifts.find((s:any)=>s._id===e.defaultShiftId)?.name??"Not assigned"}</td><td>{(e.scheduledShiftIds.length?e.scheduledShiftIds.map((id:string)=>activeShifts.find((s:any)=>s._id===id)?.name??"Unavailable").join(", "):activeShifts.find((s:any)=>s._id===e.defaultShiftId)?.name??"No shift")}</td></tr>)}</tbody></table></div></div></section>;
  return <section className="sec">
  <div className="page-head"><div><h2 className="t-h1" style={{fontSize:22}}>Shifts & Schedules</h2><p className="sub">Maintain shift definitions, employee default shifts and date-specific schedules.</p></div><label className="policy-field">Schedule date<input className="input" type="date" value={date} onChange={e=>{setDate(e.target.value);setEmployeeId("");setShiftIds([]);setDefaultShiftId("");}}/></label></div>
- {notice&&<div className="onboarding-success" role="status">{notice}</div>}{error&&<div className="auth-error" role="alert">{error}</div>}
  <div className="grid-2-equal">
  <div className="kpi card"><span className="kpi-label">Active shift templates</span><span className="kpi-val">{activeShifts.length}</span></div>
  <div className="kpi card"><span className="kpi-label">Active employees</span><span className="kpi-val">{data.employees.length}</span></div>

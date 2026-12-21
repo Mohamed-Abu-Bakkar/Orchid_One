@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { CreatableSelect } from "@/components/admin/creatable-select";
 import { getAdminErrorMessage } from "@/lib/admin-errors";
+import { useAdminStatus } from "@/components/admin/admin-status";
 
 type Tab = "overview" | "assignments" | "teams" | "recurring" | "categories";
 type Priority = "low" | "normal" | "high";
@@ -18,12 +19,11 @@ const minute = (value: string) => {
   const [h, m] = value.split(":").map(Number);
   return h * 60 + m;
 };
-const errorText = (error: unknown) => getAdminErrorMessage(error, "Something went wrong. Please try again.");
 
 export function TeamWorkManagement() {
   const [date, setDate] = useState(today);
   const [tab, setTab] = useState<Tab>("overview");
-  const [notice, setNotice] = useState("");
+  const { success, error } = useAdminStatus();
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -94,10 +94,9 @@ export function TeamWorkManagement() {
     });
   }, [data?.assignments, search, priorityFilter, statusFilter]);
 
-  async function run(action: () => Promise<unknown>, success: string) {
-    setNotice("");
-    try { await action(); setNotice(success); }
-    catch (error) { setNotice(errorText(error)); }
+  async function run(action: () => Promise<unknown>, successMessage: string) {
+    try { await action(); success(successMessage); }
+    catch (caught) { error(getAdminErrorMessage(caught, "Something went wrong. Please try again.")); }
   }
   function resetAssignment() {
     setEditingAssignment(null); setTitle(""); setDescription(""); setCategory("Flower operations");
@@ -137,7 +136,6 @@ export function TeamWorkManagement() {
       </div>
     </div>
 
-    {notice && <div className="panel panel-body mt-3" role="status" aria-live="polite">{notice}</div>}
 
     <nav className="row gap-2 mt-4" aria-label="Work management sections" style={{ flexWrap: "wrap", borderBottom: "1px solid var(--border, #e5e7eb)", paddingBottom: 10 }}>
       {([
