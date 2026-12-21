@@ -283,7 +283,7 @@ export function AttendanceManagement() {
 
     <div className="panel mt-4"><div className="panel-body row gap-3">
       <ShieldAlert size={20}/><div><strong className="t-body-sm">Review attendance exceptions</strong><p className="t-caption text-tertiary">Pending attendance events and outside-geofence punches remain recorded and require an authorized review decision.</p></div>
-      <button className="section-link" type="button" onClick={onOpenExceptions}>Open attendance reviews</button>
+      <button className="section-link" type="button" onClick={() => setActiveTab("reviews")}>Open attendance reviews</button>
     </div></div>
   </section>;
 }
