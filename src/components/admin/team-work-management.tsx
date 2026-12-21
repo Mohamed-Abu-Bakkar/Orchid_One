@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { CreatableSelect } from "@/components/admin/creatable-select";
 import { getAdminErrorMessage } from "@/lib/admin-errors";
+import { useAdminStatus } from "@/components/admin/admin-status";
 
 type Tab = "overview" | "assignments" | "teams" | "recurring" | "categories";
 type Priority = "low" | "normal" | "high";
@@ -23,7 +24,7 @@ const errorText = (error: unknown) => getAdminErrorMessage(error, "Something wen
 export function TeamWorkManagement() {
   const [date, setDate] = useState(today);
   const [tab, setTab] = useState<Tab>("overview");
-  const [notice, setNotice] = useState("");
+  const { success, error } = useAdminStatus();
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
