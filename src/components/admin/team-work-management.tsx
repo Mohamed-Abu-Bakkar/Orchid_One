@@ -136,7 +136,6 @@ export function TeamWorkManagement() {
       </div>
     </div>
 
-    {notice && <div className="panel panel-body mt-3" role="status" aria-live="polite">{notice}</div>}
 
     <nav className="row gap-2 mt-4" aria-label="Work management sections" style={{ flexWrap: "wrap", borderBottom: "1px solid var(--border, #e5e7eb)", paddingBottom: 10 }}>
       {([
