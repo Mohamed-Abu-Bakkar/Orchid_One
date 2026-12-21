@@ -184,9 +184,12 @@ function dateStartUtc(value: string, timeZone: string) {
 }
 
 export const hourlyAdminData = query({
-  args: { fromDate: v.string(), toDate: v.string() },
+  args: { fromDate: v.string(), toDate: v.string(), page: v.optional(v.number()), pageSize: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const user = await requireAdmin(ctx);
+    const page = args.page ?? 1;
+    const pageSize = args.pageSize ?? 10;
+    if (!Number.isSafeInteger(page) || page < 1 || ![10, 25, 50].includes(pageSize)) throw new Error("INVALID_HOURLY_PAGE");
     if (!validDate(args.fromDate) || !validDate(args.toDate) || args.fromDate > args.toDate) throw new Error("INVALID_WAGE_DATE_RANGE");
     if ((Date.parse(args.toDate + "T00:00:00Z") - Date.parse(args.fromDate + "T00:00:00Z")) / 86400000 > 30) throw new Error("WAGE_RANGE_LIMIT_31_DAYS");
     const org = await ctx.db.get(user.organizationId);
@@ -321,7 +324,14 @@ export const hourlyAdminData = query({
     const names = new Map(departments.filter(Boolean).map(d => [String(d!._id), d!.name]));
     return {
       employees: employees.map(employee => ({ _id: employee._id, employeeCode: employee.employeeCode, name: [employee.firstName, employee.lastName].filter(Boolean).join(" "), departmentName: names.get(String(employee.departmentId)) ?? "—", rate: latestRates.get(String(employee._id)) ? { amountPaise: latestRates.get(String(employee._id))!.amountPaise, overtimeMultiplier: latestRates.get(String(employee._id))!.overtimeMultiplier, effectiveFrom: latestRates.get(String(employee._id))!.effectiveFrom } : null })),
-      rows: rows.sort((a,b) => b.workDate.localeCompare(a.workDate) || a.employeeName.localeCompare(b.employeeName)),
+      rows: rows.sort((a,b) => b.workDate.localeCompare(a.workDate) || a.employeeName.localeCompare(b.employeeName)).slice((page - 1) * pageSize, page * pageSize),
+      totalCount: rows.length,
+      totalPayableMinutes: rows.reduce((sum, row) => sum + row.maxRegularMinutes, 0),
+      totalEarningsPaise: rows.reduce((sum, row) => sum + (row.regularEarningsPaise ?? 0), 0),
+      reviewCount: rows.filter(row => row.incomplete || row.shiftIssue || row.pendingPunchReview).length,
+      page,
+      pageSize,
+      pageCount: Math.max(1, Math.ceil(rows.length / pageSize)),
       truncated: events.length > 5000 || reviews.length > 5000 || overtimeRequests.length > 5000,
       timezone: org.timezone,
     };
