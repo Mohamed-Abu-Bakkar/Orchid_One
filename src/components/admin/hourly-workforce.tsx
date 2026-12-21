@@ -31,21 +31,21 @@ export function HourlyWorkforce() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const hourly = useQuery(api.wages.hourlyAdminData,
-    fromDate && toDate && fromDate <= toDate ? { fromDate, toDate } : "skip");
+    fromDate && toDate && fromDate <= toDate ? { fromDate, toDate, page, pageSize } : "skip");
 
   const rows = hourly?.rows ?? [];
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-  const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
-  const totalPayableMinutes = rows.reduce((sum, row) => sum + row.maxRegularMinutes, 0);
-  const totalEarningsPaise = rows.reduce((sum, row) => sum + (row.regularEarningsPaise ?? 0), 0);
-  const reviewCount = rows.filter(row => row.incomplete || row.shiftIssue || row.pendingPunchReview).length;
+  const pageCount = hourly?.pageCount ?? 1;
+  const totalCount = hourly?.totalCount ?? 0;
+  const totalPayableMinutes = hourly?.totalPayableMinutes ?? 0;
+  const totalEarningsPaise = hourly?.totalEarningsPaise ?? 0;
+  const reviewCount = hourly?.reviewCount ?? 0;
 
   if (account === undefined) return <section className="sec"><p className="sub">Loading account permissions…</p></section>;
 
   return <section className="sec">
     <p className="sub">Automatically calculated payable hours. Review attendance and exceptions here.</p>
     <div className="grid-2-equal mt-4">
-      <div className="kpi card"><span className="kpi-label">Attendance records</span><span className="kpi-val">{rows.length}</span></div>
+      <div className="kpi card"><span className="kpi-label">Attendance records</span><span className="kpi-val">{totalCount}</span></div>
       <div className="kpi card"><span className="kpi-label">Total payable hours</span><span className="kpi-val">{(totalPayableMinutes / 60).toFixed(2)}h</span></div>
       <div className="kpi card"><span className="kpi-label">Payable earnings</span><span className="kpi-val">{money(totalEarningsPaise)}</span></div>
       <div className="kpi card"><span className="kpi-label">Needs review</span><span className="kpi-val">{reviewCount}</span></div>
@@ -96,7 +96,7 @@ export function HourlyWorkforce() {
             })}</tbody>
           </table>
           <div className="workforce-pagination">
-            <span className="t-caption text-tertiary">Showing {rows.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, rows.length)} of {rows.length} records</span>
+            <span className="t-caption text-tertiary">Showing {rows.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, rows.length)} of {totalCount} records</span>
             <div className="row gap-2">
               <label className="t-caption text-tertiary">Rows
                 <select className="input workforce-page-size" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>
