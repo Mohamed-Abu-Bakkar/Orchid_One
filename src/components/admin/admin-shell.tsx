@@ -20,7 +20,6 @@ import { TeamWorkManagement } from "@/components/admin/team-work-management";
 import { ShiftScheduleManagement } from "@/components/admin/shift-schedule-management";
 import { WageManagement } from "@/components/admin/wage-management";
 import { PayrollManagement } from "@/components/admin/payroll-management";
-import { HourlyWorkforce } from "@/components/admin/hourly-workforce";
 import { WorkforceOperations } from "@/components/admin/workforce-operations";
 import { LeaveManagement } from "@/components/admin/leave-management";
 import { PerformanceManagement } from "@/components/admin/performance-management";
@@ -29,7 +28,7 @@ import { EmployeeProfile } from "@/components/admin/employee-profile";
 import { AdminNotificationCenter } from "@/components/admin/admin-notification-center";
 import { AdminMuhurthamCalendar } from "@/components/shared/muhurtham-calendar";
 import orchidLogo from "../../../OrchidHRM/assets/android/launchericon-192x192.png";
-import { Activity, BookOpen, Building2, CalendarDays, ChartNoAxesCombined, CheckCircle2, Clock3, Download, Flower2, Folder, GraduationCap, Grid2X2, LogOut, MapPin, Menu, Plus, Search, Settings, Star, UserRound, Users, Wallet, X, Zap } from "lucide-react";
+import { Activity, BookOpen, Building2, CalendarDays, ChartNoAxesCombined, CheckCircle2, Clock3, Download, Flower2, Folder, GraduationCap, Grid2X2, LogOut, MapPin, Menu, Plus, Search, Settings, Star, UserRound, Users, Wallet, X } from "lucide-react";
 
 const groups = [
     { group: "Overview", items: [["dashboard", "Dashboard", Grid2X2]] },
