@@ -19,7 +19,6 @@ const minute = (value: string) => {
   const [h, m] = value.split(":").map(Number);
   return h * 60 + m;
 };
-const errorText = (error: unknown) => getAdminErrorMessage(error, "Something went wrong. Please try again.");
 
 export function TeamWorkManagement() {
   const [date, setDate] = useState(today);
