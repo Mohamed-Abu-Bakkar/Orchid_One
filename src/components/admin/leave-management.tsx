@@ -44,7 +44,6 @@ export function LeaveManagement(){
  const activeLeaveTypes=leaveTypes.filter((t:any)=>t.isActive),monthlyLeaveTypes=activeLeaveTypes.filter((t:any)=>t.monthlyAccrual!==undefined);
  return <section className="sec">
   <div className="page-head"><div><h2 className="t-h1" style={{fontSize:22}}>Leave management</h2><p className="sub">Configure work calendars, leave entitlements, holidays and request approvals.</p></div><label className="employee-status-filter"><span className="t-caption text-tertiary">Leave year</span><select className="input" value={year} onChange={e=>setYear(Number(e.target.value))}>{[todayYear-1,todayYear,todayYear+1].map(y=><option key={y}>{y}</option>)}</select></label></div>
-  {notice&&<div className="orchid-notice" role="status">{notice}<button className="icon-btn icon-btn-sm" onClick={()=>setNotice("")}>×</button></div>}
   
   <div className="row gap-2" role="tablist" aria-label="Leave management sections" style={{flexWrap:"wrap",marginTop:16,marginBottom:16}}>
    {[["overview","Overview"],["requests","Leave requests"],...((account.role === "superadmin" || account.role === "admin")?[["entitlements","Entitlements"],["configuration","Configuration"]]:[])].map(([id,label]:any)=><button key={id} type="button" role="tab" aria-selected={activeTab===id} className={activeTab===id?"btn btn-primary":"btn btn-outline"} onClick={()=>setActiveTab(id)}>{label}</button>)}
