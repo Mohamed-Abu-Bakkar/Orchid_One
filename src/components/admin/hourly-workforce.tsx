@@ -28,22 +28,32 @@ export function HourlyWorkforce() {
   const account = useQuery(api.account.getMyAccountStatus, {});
   const [fromDate, setFromDate] = useState(() => shiftDate(today(), -6));
   const [toDate, setToDate] = useState(today);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const hourly = useQuery(api.wages.hourlyAdminData,
     fromDate && toDate && fromDate <= toDate ? { fromDate, toDate } : "skip");
+
+  const rows = hourly?.rows ?? [];
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const visibleRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const totalPayableMinutes = rows.reduce((sum, row) => sum + row.maxRegularMinutes, 0);
+  const totalEarningsPaise = rows.reduce((sum, row) => sum + (row.regularEarningsPaise ?? 0), 0);
+  const reviewCount = rows.filter(row => row.incomplete || row.shiftIssue || row.pendingPunchReview).length;
 
   if (account === undefined) return <section className="sec"><p className="sub">Loading account permissions…</p></section>;
 
   return <section className="sec">
-    <div className="page-head">
-      <div>
-        <h2 className="t-h1" style={{ fontSize: 22 }}>Hourly Workforce</h2>
-        <p className="sub">Automatically calculated payable hours. Review attendance and exceptions here.</p>
-      </div>
+    <p className="sub">Automatically calculated payable hours. Review attendance and exceptions here.</p>
+    <div className="grid-2-equal mt-4">
+      <div className="kpi card"><span className="kpi-label">Attendance records</span><span className="kpi-val">{rows.length}</span></div>
+      <div className="kpi card"><span className="kpi-label">Total payable hours</span><span className="kpi-val">{(totalPayableMinutes / 60).toFixed(2)}h</span></div>
+      <div className="kpi card"><span className="kpi-label">Payable earnings</span><span className="kpi-val">{money(totalEarningsPaise)}</span></div>
+      <div className="kpi card"><span className="kpi-label">Needs review</span><span className="kpi-val">{reviewCount}</span></div>
     </div>
     <div className="panel mt-4">
       <div className="employee-directory-toolbar">
-        <label className="policy-field">From date<input className="input" type="date" value={fromDate} max={toDate} onChange={event => setFromDate(event.target.value)} /></label>
-        <label className="policy-field">To date<input className="input" type="date" value={toDate} min={fromDate} onChange={event => setToDate(event.target.value)} /></label>
+        <label className="policy-field">From date<input className="input" type="date" value={fromDate} max={toDate} onChange={event => { setFromDate(event.target.value); setPage(1); }} /></label>
+        <label className="policy-field">To date<input className="input" type="date" value={toDate} min={fromDate} onChange={event => { setToDate(event.target.value); setPage(1); }} /></label>
         <span className="t-caption text-tertiary">Maximum range: 31 days · Asia/Kolkata</span>
       </div>
       <p className="t-caption text-tertiary mt-3">30-min break deducted for shifts ≥ 8 hours.</p>
@@ -56,7 +66,7 @@ export function HourlyWorkforce() {
               <th>Employee / date</th><th>Check-in</th><th>Check-out</th><th>Attendance</th>
               <th>Break deducted</th><th>Payable hours</th><th>Hourly rate</th><th>Payable amount</th><th>Overtime</th><th>Review</th>
             </tr></thead>
-            <tbody>{hourly.rows.map(row => {
+            <tbody>{visibleRows.map(row => {
               const shiftTime = (minute: number | null) => minute === null ? "—"
                 : minute === 1440 ? "24:00"
                 : String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0");
@@ -85,7 +95,20 @@ export function HourlyWorkforce() {
               </tr>;
             })}</tbody>
           </table>
-        </div>}
+          <div className="workforce-pagination">
+            <span className="t-caption text-tertiary">Showing {rows.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, rows.length)} of {rows.length} records</span>
+            <div className="row gap-2">
+              <label className="t-caption text-tertiary">Rows
+                <select className="input workforce-page-size" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>
+                  <option value={10}>10</option><option value={25}>25</option><option value={50}>50</option>
+                </select>
+              </label>
+              <button className="btn btn-outline btn-sm" type="button" disabled={page <= 1} onClick={() => setPage(current => current - 1)}>Previous</button>
+              <span className="t-caption">Page {page} of {pageCount}</span>
+              <button className="btn btn-outline btn-sm" type="button" disabled={page >= pageCount} onClick={() => setPage(current => current + 1)}>Next</button>
+            </div>
+          </div>
+        </div>
     </div>
   </section>;
 }
