@@ -52,7 +52,7 @@ function dateTimeInputInZone(value: string, timeZone: string) {
 }
 
 
-export function AttendanceManagement({ onOpenExceptions }: { onOpenExceptions: () => void }) {
+export function AttendanceManagement() {
   const today = localToday();
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
@@ -213,7 +213,7 @@ export function AttendanceManagement({ onOpenExceptions }: { onOpenExceptions: (
                     <p className="t-caption text-tertiary">{item.hasPendingReview
                       ? "This unresolved event is included in the employee punch blocker. Resolve it before correcting or continuing the session."
                       : "This is the exact previous-day event that causes the next-day punch guard to block the employee."}</p>
-                    {item.hasPendingReview && <button className="section-link" type="button" onClick={onOpenExceptions}>Open attendance reviews</button>}
+                    {item.hasPendingReview && <button className="section-link" type="button" onClick={() => setActiveTab("reviews")}>Open attendance reviews</button>}
                     {!item.hasPendingReview && canCorrectSessions && <>
                       {item.eventType === "break_start" && <label className="policy-field" style={{display:"block",marginTop:12}}><span>Verified break end time · {timezone}</span><input className="input" type="datetime-local" value={breakEndTimes[id] ?? ""} onChange={e => setBreakEndTimes(current => ({...current,[id]:e.target.value}))}/></label>}
                       <label className="policy-field" style={{display:"block",marginTop:12}}><span>Verified checkout time · {timezone}</span><input className="input" type="datetime-local" value={checkoutTimes[id] ?? ""} onChange={e => setCheckoutTimes(current => ({...current,[id]:e.target.value}))}/></label>
