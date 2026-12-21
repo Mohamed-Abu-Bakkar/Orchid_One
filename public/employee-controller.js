@@ -1092,9 +1092,51 @@
 
 
       const allAcceptedEvents = attendance.filter(event => event.geofencePassed || event.reviewStatus === "approved");
-      const dayKey = value => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(value));
+      const timeZone = workspace.timeZone || "Asia/Kolkata";
+      const dayKey = value => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(value));
+      const localShiftBoundary = (date, minute) => {
+        const [year, month, day] = date.split("-").map(Number);
+        const target = Date.UTC(year, month - 1, day, Math.floor(minute / 60), minute % 60);
+        let guess = target;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const parts = new Intl.DateTimeFormat("en-CA", {
+            timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+            hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+          }).formatToParts(new Date(guess));
+          const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+          const represented = Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day),
+            Number(values.hour), Number(values.minute), Number(values.second));
+          const difference = represented - target;
+          if (difference === 0) break;
+          guess -= difference;
+        }
+        return guess;
+      };
+      const scheduleByDate = new Map((workspace.schedule?.days || []).map(day => [day.date, day]));
       const historyByDay = new Map();
       allAcceptedEvents.forEach(event => { const at=event.receivedAt || event.clientTimestamp; const key=dayKey(at); if(!historyByDay.has(key))historyByDay.set(key,[]); historyByDay.get(key).push(event); });
+      // Grace-period attendance remains stored and payable, but is omitted from
+      // the employee-facing history chart and daily breakdown.
+      for (const [date, events] of historyByDay) {
+        const scheduleDay = scheduleByDate.get(date);
+        if (!scheduleDay?.shifts?.length) continue;
+        const ordered = [...events].sort((a, b) => (a.receivedAt || a.clientTimestamp) - (b.receivedAt || b.clientTimestamp));
+        const checkIns = ordered.filter(event => event.eventType === "check_in");
+        const checkOuts = ordered.filter(event => event.eventType === "check_out");
+        const isGracePeriodDay = scheduleDay.shifts.some(shift => {
+          const startAt = localShiftBoundary(date, shift.startMinute);
+          let endAt = localShiftBoundary(date, shift.endMinute);
+          if (shift.endMinute < shift.startMinute) endAt += 86400000;
+          return checkIns.some(checkIn => {
+            const checkInAt = checkIn.receivedAt || checkIn.clientTimestamp;
+            return checkOuts.some(checkOut => {
+              const checkOutAt = checkOut.receivedAt || checkOut.clientTimestamp;
+              return Math.abs(checkInAt - startAt) <= 10 * 60000 && Math.abs(checkOutAt - endAt) <= 10 * 60000;
+            });
+          });
+        });
+        if (isGracePeriodDay) historyByDay.delete(date);
+      }
       const summarizeDay = events => {
         let open=null,total=0,firstIn=null,lastOut=null;
         events.sort((a,b)=>(a.receivedAt||a.clientTimestamp)-(b.receivedAt||b.clientTimestamp));
