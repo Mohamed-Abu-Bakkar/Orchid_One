@@ -1,6 +1,6 @@
 import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireRole } from "./lib/auth";
 import { canTransitionAttendanceEvent, getOrganizationWorkDate, shouldBlockAttendancePunch } from "./attendancePolicy";
 import { calculateShiftWorkBuckets, getShiftWindow } from "./attendanceTimePolicy";
@@ -624,7 +624,7 @@ export const liveAdminRoster = query({
       const assigned = assignmentMap.get(String(employee._id)) ?? [];
       const shiftId = assigned.length === 1 ? assigned[0].shiftId : assigned.length === 0 ? employee.defaultShiftId : null;
       const [shift, location, department, events] = await Promise.all([
-        shiftId ? ctx.db.get(shiftId) : Promise.resolve(null),
+        shiftId ? ctx.db.get(shiftId as Id<"shifts">) as Promise<Doc<"shifts"> | null> : Promise.resolve(null),
         ctx.db.get(employee.locationId),
         ctx.db.get(employee.departmentId),
         ctx.db.query("attendanceEvents")
