@@ -365,7 +365,6 @@ export const confirmMyOvertimeRequest = mutation({
     }
     if (!args.confirmed) {
       await ctx.db.patch(request._id, { status: "rejected", reviewerNote: "Employee declined the automatically detected overtime.", reviewedAt: now, reviewedBy: user._id });
-      await notifyOrganizationAdmins(ctx, user.organizationId, "Overtime declined by employee", `${employee.firstName} ${employee.lastName ?? ""} · ${request.workDate}`.trim(), "overtime");
       await ctx.db.insert("auditLogs", { organizationId: user.organizationId, actorUserId: user._id, action: "overtime.employee_declined", entityType: "overtimeRequest", entityId: String(request._id), metadata: { workDate: request.workDate, detectedMinutes: request.detectedMinutes ?? request.requestedMinutes }, createdAt: now });
       return { confirmed: false };
     }
