@@ -1,6 +1,7 @@
 "use client";
 
 import { getAdminErrorMessage } from "@/lib/admin-errors";
+import { useAdminStatus } from "@/components/admin/admin-status";
 import { useState } from "react";
 import { useMutation,useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
@@ -11,13 +12,14 @@ const currentMonthValue=()=>{const now=new Date();return `${now.getFullYear()}-$
 const monthLabel=(value:string)=>{const [year,month]=value.split("-").map(Number);return new Date(year,month-1,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"});};
 const leavePortionLabels: Record<string,string> = { full: "Full day", first_half: "First half", second_half: "Second half" };
 export function LeaveManagement(){
- const [year,setYear]=useState(todayYear),[month,setMonth]=useState(currentMonthValue),[notice,setNotice]=useState(""),[activeTab,setActiveTab]=useState("overview"),[requestSearch,setRequestSearch]=useState(""),[requestStatus,setRequestStatus]=useState("pending");
+ const { success, error } = useAdminStatus();
+ const [year,setYear]=useState(todayYear),[month,setMonth]=useState(currentMonthValue),[activeTab,setActiveTab]=useState("overview"),[requestSearch,setRequestSearch]=useState(""),[requestStatus,setRequestStatus]=useState("pending");
  const [typeName,setTypeName]=useState(""),[typeCode,setTypeCode]=useState(""),[paid,setPaid]=useState(true),[editType,setEditType]=useState<any>(null),[typeModalOpen,setTypeModalOpen]=useState(false);
  const [location,setLocation]=useState("organization"),[offDays,setOffDays]=useState<number[]>([0]),[holidayName,setHolidayName]=useState(""),[holidayDate,setHolidayDate]=useState(""),[holidayEndDate,setHolidayEndDate]=useState(""),[holidayLocation,setHolidayLocation]=useState("organization"),[editHoliday,setEditHoliday]=useState<any>(null),[holidayModalOpen,setHolidayModalOpen]=useState(false);
  const [employee,setEmployee]=useState(""),[leaveType,setLeaveType]=useState(""),[allocation,setAllocation]=useState(""),[defaultType,setDefaultType]=useState(""),[defaultAllocation,setDefaultAllocation]=useState(""),[decisionNote,setDecisionNote]=useState("");
  const data=useQuery(api.leave.adminWorkspace,{year});const account=useQuery(api.account.getMyAccountStatus,{});
  const setMonthlyAccrual=useMutation(api.leave.setMonthlyAccrual),saveType=useMutation(api.leave.saveLeaveType),setTypeActive=useMutation(api.leave.setLeaveTypeActive),saveCalendar=useMutation(api.leave.saveWorkCalendar),saveHoliday=useMutation(api.leave.saveHoliday),deleteHoliday=useMutation(api.leave.deleteHoliday),saveBalance=useMutation(api.leave.saveBalance),saveDefault=useMutation(api.leave.saveLeaveDefault),resetBalance=useMutation(api.leave.resetBalanceToDefault),decide=useMutation(api.leave.decideRequest),recommend=useMutation(api.leave.recommendRequest);
- async function run(fn:()=>Promise<any>,message:string){try{await fn();setNotice(message);}catch(e){setNotice(getAdminErrorMessage(e, "Unable to complete action."));}}
+ async function run(fn:()=>Promise<any>,message:string){try{await fn();success(message);}catch(e){error(getAdminErrorMessage(e, "Unable to complete action."));}}
  if(!data||account===undefined||account===null)return <section className="sec"><p className="sub">Loading leave configuration…</p></section>;
  const leaveTypes=data.leaveTypes??[], employees=data.employees??[], balances=data.balances??[], leaveDefaults=data.defaults??[], requests=data.requests??[], holidays=data.holidays??[], locations=data.locations??[], calendars=data.calendars??[];
  const calendar=calendars.find((x:any)=>String(x.locationId??"organization")===location);
