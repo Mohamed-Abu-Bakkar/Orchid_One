@@ -62,6 +62,8 @@ export function AttendanceManagement() {
   const [includeUnscheduled, setIncludeUnscheduled] = useState(false);
   const [liveSearch, setLiveSearch] = useState("");
   const [liveStatus, setLiveStatus] = useState("all");
+  const [livePage, setLivePage] = useState(1);
+  const [livePageSize, setLivePageSize] = useState(10);
   const live = useQuery(api.attendance.liveAdminRoster, { includeUnscheduled });
   const pendingReviews = useQuery(api.attendanceReview.pendingReviews, {});
   const employees = useQuery(api.employee.listForAdmin, {});
@@ -144,6 +146,8 @@ export function AttendanceManagement() {
     return (!term || [row.employeeName, row.employeeCode, row.departmentName, row.locationName].join(" ").toLowerCase().includes(term)) && (liveStatus === "all" || row.status === liveStatus);
   });
   const counts = live?.statusCounts ?? {};
+  const livePageCount = Math.max(1, Math.ceil(liveRows.length / livePageSize));
+  const visibleLiveRows = liveRows.slice((livePage - 1) * livePageSize, livePage * livePageSize);
   const tabs = <div className="row gap-2" style={{ marginBottom: 18, flexWrap: "wrap" }}>
     <button className={activeTab === "live" ? "btn btn-primary" : "btn btn-outline"} onClick={() => setActiveTab("live")}><Activity size={15}/> Live attendance</button>
     <button className={activeTab === "records" ? "btn btn-primary" : "btn btn-outline"} onClick={() => setActiveTab("records")}><CalendarDays size={15}/> Records</button>
@@ -159,14 +163,19 @@ export function AttendanceManagement() {
     <div className="panel mt-4">
       <div className="employee-directory-toolbar">
         <div className="input-icon-wrap employee-directory-search"><span className="input-prefix"><Search size={16}/></span><input className="input" value={liveSearch} onChange={e=>setLiveSearch(e.target.value)} placeholder="Search employee, department or location"/></div>
-        <label className="policy-field"><span>Status</span><select className="input" value={liveStatus} onChange={e=>setLiveStatus(e.target.value)}><option value="all">All statuses</option>{["present","on_break","not_checked_in","late","absent","checked_out","review"].map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></label>
+        <label className="policy-field"><span>Status</span><select className="input" value={liveStatus} onChange={e=>{setLiveStatus(e.target.value);setLivePage(1);}}><option value="all">All statuses</option>{["present","on_break","not_checked_in","late","absent","checked_out","review"].map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></label>
         <label className="row gap-2 t-body-sm"><input type="checkbox" checked={includeUnscheduled} onChange={e=>setIncludeUnscheduled(e.target.checked)}/> Include unscheduled</label>
       </div>
       <div className="panel-body">
         {live===undefined?<p className="sub">Loading live attendance…</p>:liveRows.length===0?<div className="empty-state"><Users size={28}/><h3 className="t-h3">No matching employees</h3><p className="t-body-sm text-secondary">Change the filters or include employees without a shift.</p></div>:
         <div className="employee-directory-table-wrap"><table className="employee-directory-table"><thead><tr><th>Employee</th><th>Department</th><th>Shift</th><th>Location</th><th>Check-in</th><th>Last activity</th><th>Status</th></tr></thead><tbody>
-          {liveRows.map((row:any)=><tr key={row.employeeId}><td><strong>{row.employeeName}</strong><small>{row.employeeCode} · {row.employmentType}</small></td><td>{row.departmentName}</td><td>{row.shiftName}{row.shiftStartAt!==null&&<small>{clock(row.shiftStartAt,live.timezone)} – {clock(row.shiftEndAt,live.timezone)}</small>}</td><td>{row.locationName}<small>{row.locationType==="remote"?"Remote":"On-site"}</small></td><td>{clock(row.firstCheckInAt,live.timezone)}</td><td>{row.lastEventAt===null?"—":stamp(row.lastEventAt,live.timezone)}</td><td><span className={"badge "+(row.status==="present"?"badge-success":["on_break","late","review","absent"].includes(row.status)?"badge-warning":"badge-neutral")}>{row.status.replaceAll("_"," ")}</span></td></tr>)}
+          {visibleLiveRows.map((row:any)=><tr key={row.employeeId}><td><strong>{row.employeeName}</strong><small>{row.employeeCode} · {row.employmentType}</small></td><td>{row.departmentName}</td><td>{row.shiftName}{row.shiftStartAt!==null&&<small>{clock(row.shiftStartAt,live.timezone)} – {clock(row.shiftEndAt,live.timezone)}</small>}</td><td>{row.locationName}<small>{row.locationType==="remote"?"Remote":"On-site"}</small></td><td>{clock(row.firstCheckInAt,live.timezone)}</td><td>{row.lastEventAt===null?"—":stamp(row.lastEventAt,live.timezone)}</td><td><span className={"badge "+(row.status==="present"?"badge-success":["on_break","late","review","absent"].includes(row.status)?"badge-warning":"badge-neutral")}>{row.status.replaceAll("_"," ")}</span></td></tr>)}
         </tbody></table></div>}
+        {liveRows.length > 0 && <div className="row" style={{justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap",marginTop:16}}>
+          <span className="t-caption text-tertiary">Showing {(livePage-1)*livePageSize+1}–{Math.min(livePage*livePageSize,liveRows.length)} of {liveRows.length}</span>
+          <div className="row gap-2"><select className="input" style={{width:90}} value={livePageSize} onChange={e=>{setLivePageSize(Number(e.target.value));setLivePage(1);}}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select>
+          <button className="btn btn-outline" disabled={livePage<=1} onClick={()=>setLivePage(p=>p-1)}>Previous</button><span className="t-caption">Page {livePage} of {livePageCount}</span><button className="btn btn-outline" disabled={livePage>=livePageCount} onClick={()=>setLivePage(p=>p+1)}>Next</button></div>
+        </div>}
       </div>
     </div>
     <p className="t-caption text-tertiary">Remote employees are included in Present. Employees become Late after the 10-minute shift grace period and Absent only after their scheduled shift ends. Pending reviews are shown separately.</p>
