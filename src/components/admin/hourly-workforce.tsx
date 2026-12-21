@@ -108,7 +108,7 @@ export function HourlyWorkforce() {
               <button className="btn btn-outline btn-sm" type="button" disabled={page >= pageCount} onClick={() => setPage(current => current + 1)}>Next</button>
             </div>
           </div>
-        </div>
+        </div>}
     </div>
   </section>;
 }
