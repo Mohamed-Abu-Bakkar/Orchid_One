@@ -1,4 +1,4 @@
-import {internalMutation,mutation,query} from "./_generated/server";import {v} from "convex/values";import {requireAdmin,requireRole} from "./lib/auth";import { notifyEmployee } from "./lib/notifications";
+import {internalMutation,mutation,query} from "./_generated/server";import { paginationOptsValidator } from "convex/server";import {v} from "convex/values";import {requireAdmin,requireRole} from "./lib/auth";import { notifyEmployee } from "./lib/notifications";
 
 const EMPLOYEE_CONFIRMATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 function validDate(value:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+"T00:00:00.000Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;}
@@ -11,6 +11,7 @@ export const listForAdmin = query({
       v.literal("approved"),
       v.literal("rejected")
     )),
+    paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, args) => {
     const user = await requireAdmin(ctx);
@@ -18,41 +19,44 @@ export const listForAdmin = query({
       throw new Error("INVALID_OVERTIME_DATE_RANGE");
     }
 
-    // Query by work date so a large number of older requests cannot hide recent records.
-    const records = await ctx.db.query("overtimeRequests")
+    const pagination = await ctx.db.query("overtimeRequests")
       .withIndex("by_org_date", q =>
         q.eq("organizationId", user.organizationId)
           .gte("workDate", args.fromDate ?? "0000-01-01")
           .lte("workDate", args.toDate ?? "9999-12-31")
       )
       .order("desc")
-      .take(1001);
+      .filter(q => q.and(
+        q.neq(q.field("status"), "awaiting_employee_confirmation"),
+        q.neq(q.field("status"), "expired"),
+        q.neq(q.field("reviewerNote"), "Employee declined the automatically detected overtime."),
+        ...(args.status ? [q.eq(q.field("status"), args.status)] : [])
+      ))
+      .paginate(args.paginationOpts);
 
-    const rows = await Promise.all(records
-      .filter(request => request.status !== "awaiting_employee_confirmation" && request.status !== "expired" && request.reviewerNote !== "Employee declined the automatically detected overtime." && (!args.status || request.status === args.status))
-      .map(async request => {
-        const employee = await ctx.db.get(request.employeeId);
-        if (!employee || employee.organizationId !== user.organizationId) return null;
-        return {
-          _id: request._id,
-          employeeCode: employee.employeeCode,
-          employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "),
-          workDate: request.workDate,
-          requestedMinutes: request.requestedMinutes,
-          approvedMinutes: request.approvedMinutes,
-          detectedMinutes: request.detectedMinutes,
-          appliedMultiplier: request.appliedMultiplier,
-          multiplierOverride: request.multiplierOverride,
-          reason: request.reason,
-          status: request.status,
-          reviewerNote: request.reviewerNote,
-          supervisorRecommendation: request.supervisorRecommendation,
-          supervisorNote: request.supervisorNote,
-          employeeConfirmedAt: request.employeeConfirmedAt,
-          createdAt: request.createdAt,
-        };
-      }));
-    return { rows: rows.filter(Boolean), truncated: records.length > 1000 };
+    const rows = await Promise.all(pagination.page.map(async request => {
+      const employee = await ctx.db.get(request.employeeId);
+      if (!employee || employee.organizationId !== user.organizationId) return null;
+      return {
+        _id: request._id,
+        employeeCode: employee.employeeCode,
+        employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "),
+        workDate: request.workDate,
+        requestedMinutes: request.requestedMinutes,
+        approvedMinutes: request.approvedMinutes,
+        detectedMinutes: request.detectedMinutes,
+        appliedMultiplier: request.appliedMultiplier,
+        multiplierOverride: request.multiplierOverride,
+        reason: request.reason,
+        status: request.status,
+        reviewerNote: request.reviewerNote,
+        supervisorRecommendation: request.supervisorRecommendation,
+        supervisorNote: request.supervisorNote,
+        employeeConfirmedAt: request.employeeConfirmedAt,
+        createdAt: request.createdAt,
+      };
+    }));
+    return { rows: rows.filter(Boolean), isDone: pagination.isDone, continueCursor: pagination.continueCursor };
   },
 });
 export const expireUnconfirmedRequests = internalMutation({
