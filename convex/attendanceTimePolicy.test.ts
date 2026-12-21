@@ -26,6 +26,30 @@ describe("shift-window attendance calculation", () => {
     expect(result.overtimeMinutes).toBe(0);
   });
 
+  it("includes the whole shift at the exact 10-minute grace boundaries and suppresses overtime", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 8, 50),
+      event("check_out", 18, 10),
+    ], t(9), t(18));
+    expect(result.regularMinutes).toBe(8 * 60 + 30);
+    expect(result.overtimeMinutes).toBe(0);
+  });
+
+  it("does not apply full-shift grace when either punch exceeds the boundary by one minute", () => {
+    const lateCheckIn = calculateShiftWorkBuckets([
+      event("check_in", 9, 11),
+      event("check_out", 18, 10),
+    ], t(9), t(18));
+    const lateCheckOut = calculateShiftWorkBuckets([
+      event("check_in", 8, 50),
+      event("check_out", 18, 11),
+    ], t(9), t(18));
+    expect(lateCheckIn.regularMinutes).toBe(8 * 60 + 19);
+    expect(lateCheckOut.regularMinutes).toBe(8 * 60 + 30);
+    expect(lateCheckIn.overtimeMinutes).toBe(0);
+    expect(lateCheckOut.overtimeMinutes).toBe(1);
+  });
+
   it("does not grant full-shift pay when either punch exceeds the grace window", () => {
     const result = calculateShiftWorkBuckets([
       event("check_in", 9, 11),
