@@ -66,7 +66,7 @@ export function HourlyWorkforce() {
               <th>Employee / date</th><th>Check-in</th><th>Check-out</th><th>Attendance</th>
               <th>Break deducted</th><th>Payable hours</th><th>Hourly rate</th><th>Payable amount</th><th>Overtime</th><th>Review</th>
             </tr></thead>
-            <tbody>{visibleRows.map(row => {
+            <tbody>{rows.map(row => {
               const shiftTime = (minute: number | null) => minute === null ? "—"
                 : minute === 1440 ? "24:00"
                 : String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0");
