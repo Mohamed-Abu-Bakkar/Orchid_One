@@ -5,7 +5,8 @@ import { getAdminErrorMessage } from "@/lib/admin-errors";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
-import { Activity, CalendarDays, CheckCircle2, Clock3, Download, MapPin, Search, ShieldAlert } from "lucide-react";
+import { Activity, CalendarDays, CheckCircle2, Clock3, Download, MapPin, Search, ShieldAlert, Users } from "lucide-react";
+import { AttendanceExceptionReview } from "@/components/admin/attendance-exception-review";
 
 function localToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
@@ -51,12 +52,20 @@ function dateTimeInputInZone(value: string, timeZone: string) {
 }
 
 
-export function AttendanceManagement({ onOpenExceptions }: { onOpenExceptions: () => void }) {
+export function AttendanceManagement() {
   const today = localToday();
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [employeeId, setEmployeeId] = useState("");
   const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState<"live" | "records" | "reviews">("live");
+  const [includeUnscheduled, setIncludeUnscheduled] = useState(false);
+  const [liveSearch, setLiveSearch] = useState("");
+  const [liveStatus, setLiveStatus] = useState("all");
+  const [livePage, setLivePage] = useState(1);
+  const [livePageSize, setLivePageSize] = useState(10);
+  const live = useQuery(api.attendance.liveAdminRoster, { includeUnscheduled });
+  const pendingReviews = useQuery(api.attendanceReview.pendingReviews, {});
   const employees = useQuery(api.employee.listForAdmin, {});
   const account = useQuery(api.account.getMyAccountStatus, {});
   const openSessions = useQuery(api.attendanceReview.openSessions, {});
@@ -77,7 +86,7 @@ export function AttendanceManagement({ onOpenExceptions }: { onOpenExceptions: (
 
   if (employees === undefined) return <section className="sec"><p className="sub">Loading attendance filters…</p></section>;
 
-  const timezone = register?.timezone ?? "Asia/Kolkata";
+  const timezone = register?.timezone ?? live?.timezone ?? "Asia/Kolkata";
   const invalidRange = !fromDate || !toDate || fromDate > toDate;
   const canCorrectSessions = account?.role === "admin" || account?.role === "superadmin";
 
@@ -131,7 +140,49 @@ export function AttendanceManagement({ onOpenExceptions }: { onOpenExceptions: (
 
 
 
+
+  const liveRows = (live?.rows ?? []).filter((row: any) => {
+    const term = liveSearch.trim().toLowerCase();
+    return (!term || [row.employeeName, row.employeeCode, row.departmentName, row.locationName].join(" ").toLowerCase().includes(term)) && (liveStatus === "all" || row.status === liveStatus);
+  });
+  const counts = live?.statusCounts ?? {};
+  const livePageCount = Math.max(1, Math.ceil(liveRows.length / livePageSize));
+  const visibleLiveRows = liveRows.slice((livePage - 1) * livePageSize, livePage * livePageSize);
+  const tabs = <div className="row gap-2" style={{ marginBottom: 18, flexWrap: "wrap" }}>
+    <button className={activeTab === "live" ? "btn btn-primary" : "btn btn-outline"} onClick={() => setActiveTab("live")}><Activity size={15}/> Live attendance</button>
+    <button className={activeTab === "records" ? "btn btn-primary" : "btn btn-outline"} onClick={() => setActiveTab("records")}><CalendarDays size={15}/> Records</button>
+    <button className={activeTab === "reviews" ? "btn btn-primary" : "btn btn-outline"} onClick={() => setActiveTab("reviews")}><ShieldAlert size={15}/> Reviews <span className="badge badge-warning">{pendingReviews?.length ?? "…"}</span></button>
+  </div>;
+  if (activeTab === "reviews") return <section className="sec">{tabs}<AttendanceExceptionReview /></section>;
+  if (activeTab === "live") return <section className="sec">
+    <div className="page-head"><div><h2 className="t-h1" style={{fontSize:22}}>Live attendance</h2><p className="sub">Today's scheduled workforce, live punch status and location.</p></div><span className="badge badge-neutral">{live?.workDate ?? today} · {live?.timezone ?? "Organization time"}</span></div>
+    {tabs}
+    <div className="employee-directory-stats">
+      {[[ "Present now", counts.present ?? 0 ],[ "On break", counts.on_break ?? 0 ],[ "Not checked in / late", (counts.not_checked_in ?? 0)+(counts.late ?? 0) ],[ "Absent", counts.absent ?? 0 ],[ "Needs review", counts.review ?? 0 ]].map(([label,value]:any)=><div className="kpi card" key={label}><span className="kpi-label">{label}</span><span className="kpi-val">{live===undefined?"—":value}</span></div>)}
+    </div>
+    <div className="panel mt-4">
+      <div className="employee-directory-toolbar">
+        <div className="input-icon-wrap employee-directory-search"><span className="input-prefix"><Search size={16}/></span><input className="input" value={liveSearch} onChange={e=>setLiveSearch(e.target.value)} placeholder="Search employee, department or location"/></div>
+        <label className="policy-field"><span>Status</span><select className="input" value={liveStatus} onChange={e=>{setLiveStatus(e.target.value);setLivePage(1);}}><option value="all">All statuses</option>{["present","on_break","not_checked_in","late","absent","checked_out","review"].map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></label>
+        <label className="row gap-2 t-body-sm"><input type="checkbox" checked={includeUnscheduled} onChange={e=>setIncludeUnscheduled(e.target.checked)}/> Include unscheduled</label>
+      </div>
+      <div className="panel-body">
+        {live===undefined?<p className="sub">Loading live attendance…</p>:liveRows.length===0?<div className="empty-state"><Users size={28}/><h3 className="t-h3">No matching employees</h3><p className="t-body-sm text-secondary">Change the filters or include employees without a shift.</p></div>:
+        <div className="employee-directory-table-wrap"><table className="employee-directory-table"><thead><tr><th>Employee</th><th>Department</th><th>Shift</th><th>Location</th><th>Check-in</th><th>Last activity</th><th>Status</th></tr></thead><tbody>
+          {visibleLiveRows.map((row:any)=><tr key={row.employeeId}><td><strong>{row.employeeName}</strong><small>{row.employeeCode} · {row.employmentType}</small></td><td>{row.departmentName}</td><td>{row.shiftName}{row.shiftStartAt!==null&&<small>{clock(row.shiftStartAt,live.timezone)} – {clock(row.shiftEndAt,live.timezone)}</small>}</td><td>{row.locationName}<small>{row.locationType==="remote"?"Remote":"On-site"}</small></td><td>{clock(row.firstCheckInAt,live.timezone)}</td><td>{row.lastEventAt===null?"—":stamp(row.lastEventAt,live.timezone)}</td><td><span className={"badge "+(row.status==="present"?"badge-success":["on_break","late","review","absent"].includes(row.status)?"badge-warning":"badge-neutral")}>{row.status.replaceAll("_"," ")}</span></td></tr>)}
+        </tbody></table></div>}
+        {liveRows.length > 0 && <div className="row" style={{justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap",marginTop:16}}>
+          <span className="t-caption text-tertiary">Showing {(livePage-1)*livePageSize+1}–{Math.min(livePage*livePageSize,liveRows.length)} of {liveRows.length}</span>
+          <div className="row gap-2"><select className="input" style={{width:90}} value={livePageSize} onChange={e=>{setLivePageSize(Number(e.target.value));setLivePage(1);}}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select>
+          <button className="btn btn-outline" disabled={livePage<=1} onClick={()=>setLivePage(p=>p-1)}>Previous</button><span className="t-caption">Page {livePage} of {livePageCount}</span><button className="btn btn-outline" disabled={livePage>=livePageCount} onClick={()=>setLivePage(p=>p+1)}>Next</button></div>
+        </div>}
+      </div>
+    </div>
+    <p className="t-caption text-tertiary">Remote employees are included in Present. Employees become Late after the 10-minute shift grace period and Absent only after their scheduled shift ends. Pending reviews are shown separately.</p>
+  </section>;
+
   return <section className="sec">
+    {tabs}
     <div className="page-head">
       <div><h2 className="t-h1" style={{ fontSize: 22 }}>Attendance management</h2><p className="sub">Live attendance events recorded by employees through the GPS and geofence workflow.</p></div>
       <div className="page-actions"><span className="badge badge-neutral"><Activity size={13}/> Convex live data</span><button className="btn btn-outline" type="button" onClick={exportCsv} disabled={!register || rows.length===0}><Download size={15}/> Export CSV</button></div>
@@ -171,7 +222,7 @@ export function AttendanceManagement({ onOpenExceptions }: { onOpenExceptions: (
                     <p className="t-caption text-tertiary">{item.hasPendingReview
                       ? "This unresolved event is included in the employee punch blocker. Resolve it before correcting or continuing the session."
                       : "This is the exact previous-day event that causes the next-day punch guard to block the employee."}</p>
-                    {item.hasPendingReview && <button className="section-link" type="button" onClick={onOpenExceptions}>Open attendance reviews</button>}
+                    {item.hasPendingReview && <button className="section-link" type="button" onClick={() => setActiveTab("reviews")}>Open attendance reviews</button>}
                     {!item.hasPendingReview && canCorrectSessions && <>
                       {item.eventType === "break_start" && <label className="policy-field" style={{display:"block",marginTop:12}}><span>Verified break end time · {timezone}</span><input className="input" type="datetime-local" value={breakEndTimes[id] ?? ""} onChange={e => setBreakEndTimes(current => ({...current,[id]:e.target.value}))}/></label>}
                       <label className="policy-field" style={{display:"block",marginTop:12}}><span>Verified checkout time · {timezone}</span><input className="input" type="datetime-local" value={checkoutTimes[id] ?? ""} onChange={e => setCheckoutTimes(current => ({...current,[id]:e.target.value}))}/></label>
@@ -232,7 +283,7 @@ export function AttendanceManagement({ onOpenExceptions }: { onOpenExceptions: (
 
     <div className="panel mt-4"><div className="panel-body row gap-3">
       <ShieldAlert size={20}/><div><strong className="t-body-sm">Review attendance exceptions</strong><p className="t-caption text-tertiary">Pending attendance events and outside-geofence punches remain recorded and require an authorized review decision.</p></div>
-      <button className="section-link" type="button" onClick={onOpenExceptions}>Open attendance reviews</button>
+      <button className="section-link" type="button" onClick={() => setActiveTab("reviews")}>Open attendance reviews</button>
     </div></div>
   </section>;
 }

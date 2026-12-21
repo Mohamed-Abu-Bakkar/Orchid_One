@@ -1,6 +1,6 @@
 import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireRole } from "./lib/auth";
 import { canTransitionAttendanceEvent, getOrganizationWorkDate, shouldBlockAttendancePunch } from "./attendancePolicy";
 import { calculateShiftWorkBuckets, getShiftWindow } from "./attendanceTimePolicy";
@@ -589,5 +589,119 @@ export const backfillMidnightCheckouts = internalMutation({
       results.push({ workDate, status: "checked_out" });
     }
     return { employeeCode: employee.employeeCode, results };
+  },
+});
+
+
+/** Live operational roster for the organization-local workday. */
+export const liveAdminRoster = query({
+  args: { includeUnscheduled: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const admin = await requireRole(ctx, ["supervisor", "admin", "superadmin"]);
+    const organization = await ctx.db.get(admin.organizationId);
+    if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
+    const now = Date.now();
+    const today = getOrganizationWorkDate(now, organization.timezone);
+    const todayStart = localDateTimeUtc(today, 0, organization.timezone);
+    const tomorrowStart = localDateTimeUtc(today, 1440, organization.timezone);
+    const [employees, assignments] = await Promise.all([
+      ctx.db.query("employees")
+        .withIndex("by_org_status", q => q.eq("organizationId", admin.organizationId).eq("status", "active"))
+        .collect(),
+      ctx.db.query("shiftAssignments")
+        .withIndex("by_org_date", q => q.eq("organizationId", admin.organizationId).eq("workDate", today))
+        .collect(),
+    ]);
+    const assignmentMap = new Map<string, any[]>();
+    for (const assignment of assignments) {
+      const key = String(assignment.employeeId);
+      assignmentMap.set(key, [...(assignmentMap.get(key) ?? []), assignment]);
+    }
+    const eligible = employees.filter(employee =>
+      args.includeUnscheduled || (assignmentMap.get(String(employee._id))?.length ?? 0) > 0 || Boolean(employee.defaultShiftId)
+    );
+    const rows = await Promise.all(eligible.map(async employee => {
+      const assigned = assignmentMap.get(String(employee._id)) ?? [];
+      const shiftId = assigned.length === 1 ? assigned[0].shiftId : assigned.length === 0 ? employee.defaultShiftId : null;
+      const [shift, location, department, events] = await Promise.all([
+        shiftId ? ctx.db.get(shiftId as Id<"shifts">) as Promise<Doc<"shifts"> | null> : Promise.resolve(null),
+        ctx.db.get(employee.locationId),
+        ctx.db.get(employee.departmentId),
+        ctx.db.query("attendanceEvents")
+          .withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", todayStart - 36 * 60 * 60 * 1000).lt("receivedAt", tomorrowStart + 36 * 60 * 60 * 1000))
+          .order("asc").take(200),
+      ]);
+      const validShift = assigned.length <= 1 && shift && shift.organizationId === admin.organizationId && shift.isActive;
+      const shiftStartAt = validShift ? localDateTimeUtc(today, shift.startMinute, organization.timezone) : null;
+      const shiftEndAt = validShift
+        ? localDateTimeUtc(today, shift.endMinute, organization.timezone) + (shift.endMinute <= shift.startMinute ? 86400000 : 0)
+        : null;
+      const workEvents = events.filter(event => {
+        const eventDate = getOrganizationWorkDate(event.receivedAt, organization.timezone);
+        return eventDate === today || (shiftEndAt !== null && shiftEndAt > tomorrowStart && event.receivedAt < shiftEndAt);
+      }).filter(event => event.reviewStatus !== "rejected");
+      let state: "not_checked_in" | "present" | "on_break" | "checked_out" = "not_checked_in";
+      let firstCheckInAt: number | null = null;
+      let lastEventAt: number | null = null;
+      let lastCheckOutAt: number | null = null;
+      let pendingReviews = 0;
+      for (const event of workEvents) {
+        if (event.reviewStatus === "pending") pendingReviews++;
+        if (event.eventType === "check_in") {
+          if (firstCheckInAt === null) firstCheckInAt = event.receivedAt;
+          state = "present";
+          lastEventAt = event.receivedAt;
+        } else if (event.eventType === "break_start" && state === "present") {
+          state = "on_break";
+          lastEventAt = event.receivedAt;
+        } else if (event.eventType === "break_end" && state === "on_break") {
+          state = "present";
+          lastEventAt = event.receivedAt;
+        } else if (event.eventType === "check_out" && state !== "not_checked_in") {
+          state = "checked_out";
+          lastCheckOutAt = event.receivedAt;
+          lastEventAt = event.receivedAt;
+        }
+      }
+      const hasPendingReview = pendingReviews > 0;
+      let attendanceStatus: string = state;
+      if (hasPendingReview) attendanceStatus = "review";
+      else if (state === "not_checked_in" && shiftStartAt !== null && shiftEndAt !== null) {
+        if (now >= shiftEndAt) attendanceStatus = "absent";
+        else if (now > shiftStartAt + 10 * 60 * 1000) attendanceStatus = "late";
+      }
+      return {
+        employeeId: employee._id,
+        employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "),
+        employeeCode: employee.employeeCode,
+        employmentType: employee.employmentType,
+        departmentName: department?.name ?? "Unassigned",
+        locationName: location?.name ?? "Unknown location",
+        locationType: location?.locationType ?? "physical",
+        shiftName: validShift ? shift.name : assigned.length > 1 ? "Multiple shifts" : "No shift",
+        shiftStartAt,
+        shiftEndAt,
+        firstCheckInAt,
+        lastCheckOutAt,
+        lastEventAt,
+        status: attendanceStatus,
+        hasPendingReview,
+      };
+    }));
+    const statusCounts = rows.reduce((counts: Record<string, number>, row) => {
+      counts[row.status] = (counts[row.status] ?? 0) + 1;
+      return counts;
+    }, {});
+    return {
+      workDate: today,
+      timezone: organization.timezone,
+      generatedAt: now,
+      totalEmployees: rows.length,
+      statusCounts,
+      rows: rows.sort((a, b) => {
+        const priority = (status: string) => status === "review" ? 0 : status === "present" ? 1 : status === "on_break" ? 2 : status === "late" ? 3 : status === "not_checked_in" ? 4 : status === "absent" ? 5 : 6;
+        return priority(a.status) - priority(b.status) || a.employeeName.localeCompare(b.employeeName);
+      }),
+    };
   },
 });
