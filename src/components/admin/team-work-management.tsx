@@ -95,10 +95,9 @@ export function TeamWorkManagement() {
     });
   }, [data?.assignments, search, priorityFilter, statusFilter]);
 
-  async function run(action: () => Promise<unknown>, success: string) {
-    setNotice("");
-    try { await action(); setNotice(success); }
-    catch (error) { setNotice(errorText(error)); }
+  async function run(action: () => Promise<unknown>, successMessage: string) {
+    try { await action(); success(successMessage); }
+    catch (caught) { error(getAdminErrorMessage(caught, "Something went wrong. Please try again.")); }
   }
   function resetAssignment() {
     setEditingAssignment(null); setTitle(""); setDescription(""); setCategory("Flower operations");
