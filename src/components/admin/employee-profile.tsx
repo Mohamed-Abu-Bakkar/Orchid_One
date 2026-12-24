@@ -147,6 +147,6 @@ export function EmployeeProfile({ employeeId, onBack }: { employeeId: Id<"employ
         </tbody></table></div> : <Empty>No finalized wage records are available.</Empty>}</div>}
       </div>
     </div>
-    {editing && <EmployeeEditModal employee={{ ...p, lastName: p.lastName ?? "", email: p.email ?? "", departmentId: p.departmentId, locationId: p.locationId, defaultShiftId: p.defaultShiftId ?? null }} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
+    {editing && <EmployeeEditModal employee={{ ...p, lastName: p.lastName ?? "", email: p.email ?? "", dateOfBirth: p.dateOfBirth ?? "", departmentId: p.departmentId, locationId: p.locationId, defaultShiftId: p.defaultShiftId ?? null }} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
   </section>;
 }
