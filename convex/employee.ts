@@ -574,7 +574,7 @@ export const listForAdmin = query({
         departmentName: department?.name ?? "Unassigned",
         locationName: location?.name ?? "Unassigned",
         defaultShiftName: defaultShift?.name ?? "Not assigned",
-        ...(user.role === "superadmin" || user.role === "admin" ? {
+        ...(["superadmin", "admin", "supervisor"].includes(user.role) ? {
           dateOfBirth: employee.dateOfBirth ?? "",
           address: employee.address ?? null,
           emergencyContact: employee.emergencyContact ?? null,
