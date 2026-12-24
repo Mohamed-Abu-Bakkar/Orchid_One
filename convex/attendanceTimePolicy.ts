@@ -75,20 +75,38 @@ export function calculateShiftWorkBuckets(
   const firstCheckInAt = work[0]?.start;
   const lastCheckOutAt = work[work.length - 1]?.end;
   const graceMs = 10 * 60_000;
-  const withinShiftGrace = firstCheckInAt !== undefined && lastCheckOutAt !== undefined &&
-    Math.abs(firstCheckInAt - shiftStartAt) <= graceMs &&
-    Math.abs(lastCheckOutAt - shiftEndAt) <= graceMs;
-  // Breaks are policy-based, not employee-entered: one fixed 30-minute
-  // deduction for scheduled shifts of at least eight hours.
+  // Arrival grace is independent of checkout: an on-time (or grace-period)
+  // arrival earns the scheduled shift when the employee works through the
+  // shift end, including a late checkout. A checkout more than 10 minutes
+  // early is a short shift and is paid on actual overlap.
+  const arrivalWithinGrace = firstCheckInAt !== undefined &&
+    Math.abs(firstCheckInAt - shiftStartAt) <= graceMs;
+  const workedThroughCheckoutGrace = lastCheckOutAt !== undefined &&
+    lastCheckOutAt >= shiftEndAt - graceMs;
+  const earnsScheduledShift = arrivalWithinGrace && workedThroughCheckoutGrace;
   const scheduledMs = shiftEndAt - shiftStartAt;
   const automaticBreakMs = scheduledMs >= 8 * 60 * 60_000 ? 30 * 60_000 : 0;
-  const regularGrossMs = withinShiftGrace ? scheduledMs : grossRegularMs;
+  const regularGrossMs = earnsScheduledShift ? scheduledMs : grossRegularMs;
   const regularMs = Math.max(0, regularGrossMs - automaticBreakMs);
-  const payableWorkMs = Math.max(0, totalWorkMs - automaticBreakMs);
+  // Overtime is the entire verified deviation outside the shift, but only
+  // when it exceeds the corresponding 10-minute grace threshold. Grace
+  // minutes are a trigger threshold, not deducted from overtime duration.
+  let overtimeMs = 0;
+  if (firstCheckInAt !== undefined && firstCheckInAt < shiftStartAt - graceMs) {
+    overtimeMs += work.reduce((sum, interval) => sum + overlapMs(interval, 0, shiftStartAt), 0);
+  }
+  if (lastCheckOutAt !== undefined && lastCheckOutAt > shiftEndAt + graceMs) {
+    overtimeMs += work.reduce((sum, interval) => sum + overlapMs(interval, shiftEndAt, Number.MAX_SAFE_INTEGER), 0);
+  }
+  for (const pause of breaks) {
+    if (firstCheckInAt !== undefined && firstCheckInAt < shiftStartAt - graceMs) overtimeMs -= overlapMs(pause, 0, shiftStartAt);
+    if (lastCheckOutAt !== undefined && lastCheckOutAt > shiftEndAt + graceMs) overtimeMs -= overlapMs(pause, shiftEndAt, Number.MAX_SAFE_INTEGER);
+  }
+  const systemClosed = ordered.some(event => event.eventType === "check_out" && event.systemGenerated === true);
   return {
     totalWorkMinutes: Math.floor(totalWorkMs / 60000),
     breakMinutes: Math.floor(automaticBreakMs / 60000),
     regularMinutes: Math.floor(regularMs / 60000),
-    overtimeMinutes: withinShiftGrace || ordered.some(event => event.eventType === "check_out" && event.systemGenerated === true) ? 0 : Math.floor(Math.max(0, payableWorkMs - regularMs) / 60000),
+    overtimeMinutes: systemClosed ? 0 : Math.floor(Math.max(0, overtimeMs) / 60000),
   };
 }
