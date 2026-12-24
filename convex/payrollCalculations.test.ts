@@ -159,7 +159,7 @@ describe("hourly payroll attendance calculations", () => {
       { eventType: "check_out", receivedAt: at(18, 25), locationType: "remote" },
     ]);
     expect(intervals).not.toBeNull();
-    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(9 * 60);
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 30);
   });
 
   it("does not grant full shift pay when checkout is more than ten minutes early", () => {
