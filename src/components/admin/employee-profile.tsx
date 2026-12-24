@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
-import { ArrowLeft, FileText, UserRound } from "lucide-react";
+import { ArrowLeft, FileText, UserRound, Pencil } from "lucide-react";
+import { EmployeeEditModal } from "@/components/admin/employee-edit-modal";
 
 type Tab = "overview" | "attendance" | "leave" | "work" | "documents" | "pay";
 
@@ -41,6 +42,7 @@ function Empty({ children }: { children: string }) {
 export function EmployeeProfile({ employeeId, onBack }: { employeeId: Id<"employees">; onBack: () => void }) {
   const data = useQuery(api.employee.getProfileForAdmin, { employeeId });
   const [tab, setTab] = useState<Tab>("overview");
+  const [editing, setEditing] = useState(false);
   if (data === undefined) return <section className="sec"><button className="btn btn-outline" onClick={onBack}><ArrowLeft size={16} /> Back to employees</button><p className="sub" style={{ marginTop: 18 }}>Loading employee profile…</p></section>;
   if (!data) return <section className="sec"><button className="btn btn-outline" onClick={onBack}><ArrowLeft size={16} /> Back to employees</button><Empty>Employee profile is unavailable.</Empty></section>;
 
@@ -56,7 +58,7 @@ export function EmployeeProfile({ employeeId, onBack }: { employeeId: Id<"employ
   return <section className="sec">
     <div className="page-head" style={{ alignItems: "center" }}>
       <div><button className="section-link" type="button" onClick={onBack}><ArrowLeft size={15} /> Employee directory</button><p className="sub" style={{ marginTop: 8 }}>Employee 360° profile</p></div>
-      <span className={"badge " + statusClass(p.status)}>{p.status}</span>
+      <div className="row gap-2"><button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing(true)}><Pencil size={15} /> Edit profile</button><span className={"badge " + statusClass(p.status)}>{p.status}</span></div>
     </div>
     <div className="panel" style={{ marginBottom: 18 }}>
       <div className="panel-body" style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
@@ -145,5 +147,6 @@ export function EmployeeProfile({ employeeId, onBack }: { employeeId: Id<"employ
         </tbody></table></div> : <Empty>No finalized wage records are available.</Empty>}</div>}
       </div>
     </div>
+    {editing && <EmployeeEditModal employee={{ ...p, lastName: p.lastName ?? "", email: p.email ?? "", departmentId: p.departmentId, locationId: p.locationId, defaultShiftId: p.defaultShiftId ?? null }} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
   </section>;
 }
