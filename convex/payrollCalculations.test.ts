@@ -153,6 +153,24 @@ describe("hourly payroll attendance calculations", () => {
     expect(calculateRegularMinutes(lateCheckOut!, at(9), at(18))).toBe(8 * 60 + 30);
   });
 
+  it("credits full scheduled shift when arrival is within grace and checkout is later", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(8, 55), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(18, 25), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 30);
+  });
+
+  it("does not grant full shift pay when checkout is more than ten minutes early", () => {
+    const intervals = calculateVerifiedWorkIntervals([
+      { eventType: "check_in", receivedAt: at(9), locationType: "remote" },
+      { eventType: "check_out", receivedAt: at(17, 49), locationType: "remote" },
+    ]);
+    expect(intervals).not.toBeNull();
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 19);
+  });
+
   it("does not grant full-shift pay when either punch exceeds the 10-minute grace window", () => {
     const intervals = calculateVerifiedWorkIntervals([
       { eventType: "check_in", receivedAt: at(9, 11), locationType: "remote" },

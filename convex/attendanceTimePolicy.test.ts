@@ -46,8 +46,35 @@ describe("shift-window attendance calculation", () => {
     ], t(9), t(18));
     expect(lateCheckIn.regularMinutes).toBe(8 * 60 + 19);
     expect(lateCheckOut.regularMinutes).toBe(8 * 60 + 30);
-    expect(lateCheckIn.overtimeMinutes).toBe(10);
-    expect(lateCheckOut.overtimeMinutes).toBe(21);
+    expect(lateCheckIn.overtimeMinutes).toBe(0);
+    expect(lateCheckOut.overtimeMinutes).toBe(11);
+  });
+
+  it("credits full scheduled pay for an arrival within grace and counts all late checkout minutes as overtime", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 8, 55),
+      event("check_out", 18, 25),
+    ], t(9), t(18));
+    expect(result.regularMinutes).toBe(8 * 60 + 30);
+    expect(result.overtimeMinutes).toBe(25);
+  });
+
+  it("does not invoke overtime when checkout is exactly ten minutes late", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 9, 5),
+      event("check_out", 18, 10),
+    ], t(9), t(18));
+    expect(result.regularMinutes).toBe(8 * 60 + 30);
+    expect(result.overtimeMinutes).toBe(0);
+  });
+
+  it("pays actual scheduled overlap when checkout is more than ten minutes early", () => {
+    const result = calculateShiftWorkBuckets([
+      event("check_in", 9),
+      event("check_out", 17, 49),
+    ], t(9), t(18));
+    expect(result.regularMinutes).toBe(8 * 60 + 19);
+    expect(result.overtimeMinutes).toBe(0);
   });
 
   it("does not grant full-shift pay when either punch exceeds the grace window", () => {
@@ -63,7 +90,7 @@ describe("shift-window attendance calculation", () => {
       event("check_in", 11), event("break_start", 11,30), event("break_end", 12), event("break_start", 20,30), event("break_end", 21,30), event("check_out", 22),
     ], t(12,30), t(21));
     expect(result.regularMinutes).toBe(8*60);
-    expect(result.overtimeMinutes).toBe(150);
+    expect(result.overtimeMinutes).toBe(90);
   });
 });
 
