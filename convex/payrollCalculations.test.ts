@@ -168,7 +168,7 @@ describe("hourly payroll attendance calculations", () => {
       { eventType: "check_out", receivedAt: at(17, 49), locationType: "remote" },
     ]);
     expect(intervals).not.toBeNull();
-    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 49);
+    expect(calculateRegularMinutes(intervals!, at(9), at(18))).toBe(8 * 60 + 19);
   });
 
   it("does not grant full-shift pay when either punch exceeds the 10-minute grace window", () => {
