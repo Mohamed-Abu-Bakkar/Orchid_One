@@ -441,7 +441,7 @@ export const getProfileForAdmin = query({
   args: { employeeId: v.id("employees") },
   handler: async (ctx, { employeeId }) => {
     const admin = await requireIdentity(ctx);
-    if (admin.role !== "superadmin" && admin.role !== "admin") throw new Error("FORBIDDEN");
+    if (admin.role !== "superadmin" && admin.role !== "admin" && admin.role !== "supervisor") throw new Error("FORBIDDEN");
     const employee = await ctx.db.get(employeeId);
     if (!employee || employee.organizationId !== admin.organizationId) throw new Error("EMPLOYEE_NOT_FOUND");
 
@@ -487,7 +487,7 @@ export const getProfileForAdmin = query({
 
     return {
       profile: {
-        _id: employee._id, employeeCode: employee.employeeCode, firstName: employee.firstName,
+        _id: employee._id, departmentId: employee.departmentId, locationId: employee.locationId, defaultShiftId: employee.defaultShiftId ?? null, employeeCode: employee.employeeCode, firstName: employee.firstName,
         lastName: employee.lastName ?? "", email: employee.email ?? "", phone: employee.phone,
         designation: employee.designation, employmentType: employee.employmentType, status: employee.status,
         joiningDate: employee.joiningDate, dateOfBirth: employee.dateOfBirth ?? null,
