@@ -47,7 +47,7 @@ export function HourlyWorkforce() {
   const totalEarningsPaise = hourly?.totalEarningsPaise ?? 0;
   const reviewCount = hourly?.reviewCount ?? 0;
 
-  if (account === undefined) return <section className="sec"><p className="sub">Loading account permissions…</p></section>;
+  if (account === undefined || account === null) return <section className="sec"><p className="sub">Loading account permissions…</p></section>;
 
   return <section className="sec">
     <p className="sub">Automatically calculated payable hours. Review attendance and exceptions here.</p>
@@ -95,7 +95,7 @@ export function HourlyWorkforce() {
                   {row.overtimeEarningsPaise != null && <small>{money(row.overtimeEarningsPaise)}</small>}
                   {row.pendingOvertimeMinutes > 0 && <small>{(row.pendingOvertimeMinutes / 60).toFixed(2)}h awaiting review</small>}
                   {row.overtimeRequests?.length > 0 && <div className="wage-form mt-2">
-                    {row.overtimeRequests.map(request => <div key={String(request._id)} className="panel p-2 mt-2">
+                    {row.overtimeRequests.map((request: { _id: string; requestedMinutes: number; reason: string; status: string; supervisorRecommendation?: string; supervisorNote?: string }) => <div key={String(request._id)} className="panel p-2 mt-2">
                       <small><strong>{request.requestedMinutes}m requested</strong> · {request.reason}</small>
                       {request.status === "pending" && account.role === "supervisor" && !request.supervisorRecommendation
                         ? <><textarea className="input mt-2" rows={2} value={overtimeNotes[String(request._id)] ?? ""} onChange={event => setOvertimeNotes(current => ({ ...current, [String(request._id)]: event.target.value }))} placeholder="Recommendation note (required for rejection)" />
