@@ -184,11 +184,12 @@ function dateStartUtc(value: string, timeZone: string) {
 }
 
 export const hourlyAdminData = query({
-  args: { fromDate: v.string(), toDate: v.string(), page: v.optional(v.number()), pageSize: v.optional(v.number()) },
+  args: { fromDate: v.string(), toDate: v.string(), page: v.optional(v.number()), pageSize: v.optional(v.number()), overtimeFilter: v.optional(v.union(v.literal("all"), v.literal("overtime_only"), v.literal("awaiting_supervisor"), v.literal("awaiting_admin"), v.literal("approved"), v.literal("rejected"), v.literal("no_overtime"))) },
   handler: async (ctx, args) => {
     const user = await requireAdmin(ctx);
     const page = args.page ?? 1;
     const pageSize = args.pageSize ?? 10;
+    const overtimeFilter = args.overtimeFilter ?? "all";
     if (!Number.isSafeInteger(page) || page < 1 || ![10, 25, 50].includes(pageSize)) throw new Error("INVALID_HOURLY_PAGE");
     if (!validDate(args.fromDate) || !validDate(args.toDate) || args.fromDate > args.toDate) throw new Error("INVALID_WAGE_DATE_RANGE");
     if ((Date.parse(args.toDate + "T00:00:00Z") - Date.parse(args.fromDate + "T00:00:00Z")) / 86400000 > 30) throw new Error("WAGE_RANGE_LIMIT_31_DAYS");
@@ -253,6 +254,10 @@ export const hourlyAdminData = query({
     const overtimeMap = new Map<string, typeof overtimeRequests>();
     for (const request of overtimeRequests) { const key = String(request.employeeId) + ":" + request.workDate; const list = overtimeMap.get(key) ?? []; list.push(request); overtimeMap.set(key, list); }
     const rows: any[] = [];
+    let awaitingSupervisorCount = 0;
+    let awaitingAdminCount = 0;
+    let approvedOvertimeMinutesTotal = 0;
+    let rejectedOvertimeCount = 0;
     for (const [key, dayEvents] of eventGroups) {
       const [employeeId, workDate] = key.split(":");
       const employee = employeeMap.get(employeeId);
@@ -292,7 +297,13 @@ export const hourlyAdminData = query({
         ? calculateShiftWorkBuckets(dayEvents, shiftStartAt, shiftEndAt)
         : { totalWorkMinutes: 0, breakMinutes: 0, regularMinutes: 0, overtimeMinutes: 0 };
       const review = reviewMap.get(key);
-      const dayOvertimeRequests = overtimeMap.get(key) ?? [];
+      const dayOvertimeRequests = (overtimeMap.get(key) ?? []).filter(request => request.status !== "awaiting_employee_confirmation" && request.status !== "expired" && request.reviewerNote !== "Employee declined the automatically detected overtime.");
+      for (const request of dayOvertimeRequests) {
+        if (request.status === "pending" && request.supervisorRecommendation) awaitingAdminCount++;
+        else if (request.status === "pending") awaitingSupervisorCount++;
+        else if (request.status === "approved") approvedOvertimeMinutesTotal += request.approvedMinutes ?? 0;
+        else if (request.status === "rejected") rejectedOvertimeCount++;
+      }
       const approvedOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "approved").reduce((sum, request) => sum + (request.approvedMinutes ?? 0), 0);
       const pendingOvertimeMinutes = dayOvertimeRequests.filter(request => request.status === "pending").reduce((sum, request) => sum + request.requestedMinutes, 0);
       const rate = employeeRates.filter(item => String(item.employeeId) === employeeId && item.effectiveFrom <= workDate && (!item.effectiveTo || item.effectiveTo >= workDate)).sort((a,b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
@@ -335,10 +346,21 @@ export const hourlyAdminData = query({
     }
     const departments = await Promise.all([...new Set(employees.map(e => e.departmentId))].map(id => ctx.db.get(id)));
     const names = new Map(departments.filter(Boolean).map(d => [String(d!._id), d!.name]));
+    const filteredRows = rows.filter(row => {
+      const requests = row.overtimeRequests as Array<{ status: string; supervisorRecommendation?: string }>;
+      if (overtimeFilter === "overtime_only") return requests.length > 0;
+      if (overtimeFilter === "awaiting_supervisor") return requests.some(request => request.status === "pending" && !request.supervisorRecommendation);
+      if (overtimeFilter === "awaiting_admin") return requests.some(request => request.status === "pending" && Boolean(request.supervisorRecommendation));
+      if (overtimeFilter === "approved") return requests.some(request => request.status === "approved");
+      if (overtimeFilter === "rejected") return requests.some(request => request.status === "rejected");
+      if (overtimeFilter === "no_overtime") return requests.length === 0;
+      return true;
+    });
     return {
       employees: employees.map(employee => ({ _id: employee._id, employeeCode: employee.employeeCode, name: [employee.firstName, employee.lastName].filter(Boolean).join(" "), departmentName: names.get(String(employee.departmentId)) ?? "—", rate: latestRates.get(String(employee._id)) ? { amountPaise: latestRates.get(String(employee._id))!.amountPaise, overtimeMultiplier: latestRates.get(String(employee._id))!.overtimeMultiplier, effectiveFrom: latestRates.get(String(employee._id))!.effectiveFrom } : null })),
-      rows: rows.sort((a,b) => b.workDate.localeCompare(a.workDate) || a.employeeName.localeCompare(b.employeeName)).slice((page - 1) * pageSize, page * pageSize),
-      totalCount: rows.length,
+      overtimeStats: { awaitingSupervisorCount, awaitingAdminCount, approvedOvertimeMinutes: approvedOvertimeMinutesTotal, rejectedOvertimeCount },
+      rows: filteredRows.sort((a,b) => b.workDate.localeCompare(a.workDate) || a.employeeName.localeCompare(b.employeeName)).slice((page - 1) * pageSize, page * pageSize),
+      totalCount: filteredRows.length,
       totalPayableMinutes: rows.reduce((sum, row) => sum + row.maxRegularMinutes, 0),
       totalEarningsPaise: rows.reduce((sum, row) => sum + (row.regularEarningsPaise ?? 0), 0),
       reviewCount: rows.filter(row => row.incomplete || row.shiftIssue || row.pendingPunchReview).length,
