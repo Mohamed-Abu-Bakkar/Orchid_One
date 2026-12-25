@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { Clock3 } from "lucide-react";
-import { OvertimeManagement } from "@/components/admin/overtime-management";
+import { useAdminStatus } from "@/components/admin/admin-status";
 
 const WORKFORCE_TIME_ZONE = "Asia/Kolkata";
 const money = (paise?: number | null) => paise == null
@@ -27,6 +27,12 @@ const formatWorkforceTime = (timestamp: number | null) => timestamp === null
 
 export function HourlyWorkforce() {
   const account = useQuery(api.account.getMyAccountStatus, {});
+  const { success, error: notifyError } = useAdminStatus();
+  const decideOvertime = useMutation(api.overtime.decide);
+  const recommendOvertime = useMutation(api.overtime.recommend);
+  const [overtimeNotes, setOvertimeNotes] = useState<Record<string, string>>({});
+  const [approvedMinutes, setApprovedMinutes] = useState<Record<string, string>>({});
+  const [busyRequest, setBusyRequest] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState(() => shiftDate(today(), -6));
   const [toDate, setToDate] = useState(today);
   const [page, setPage] = useState(1);
@@ -88,11 +94,31 @@ export function HourlyWorkforce() {
                 <td><strong>{((row.approvedOvertimeMinutes ?? 0) / 60).toFixed(2)}h approved</strong>
                   {row.overtimeEarningsPaise != null && <small>{money(row.overtimeEarningsPaise)}</small>}
                   {row.pendingOvertimeMinutes > 0 && <small>{(row.pendingOvertimeMinutes / 60).toFixed(2)}h awaiting review</small>}
+                  {row.overtimeRequests?.length > 0 && <div className="wage-form mt-2">
+                    {row.overtimeRequests.map(request => <div key={String(request._id)} className="panel p-2 mt-2">
+                      <small><strong>{request.requestedMinutes}m requested</strong> · {request.reason}</small>
+                      {request.status === "pending" && account.role === "supervisor" && !request.supervisorRecommendation
+                        ? <><textarea className="input mt-2" rows={2} value={overtimeNotes[String(request._id)] ?? ""} onChange={event => setOvertimeNotes(current => ({ ...current, [String(request._id)]: event.target.value }))} placeholder="Recommendation note (required for rejection)" />
+                          <div className="row gap-2 mt-2">
+                            <button className="btn btn-primary btn-sm" disabled={busyRequest !== null} onClick={async () => { setBusyRequest(String(request._id)); try { await recommendOvertime({ requestId: request._id, decision: "approved", note: overtimeNotes[String(request._id)] }); success("Supervisor recommendation submitted."); } catch (error) { notifyError(error instanceof Error ? error.message : "Recommendation failed."); } finally { setBusyRequest(null); } }}>Recommend</button>
+                            <button className="btn btn-outline btn-sm" disabled={busyRequest !== null || !(overtimeNotes[String(request._id)] ?? "").trim()} onClick={async () => { setBusyRequest(String(request._id)); try { await recommendOvertime({ requestId: request._id, decision: "rejected", note: overtimeNotes[String(request._id)] }); success("Supervisor rejection recommendation submitted."); } catch (error) { notifyError(error instanceof Error ? error.message : "Recommendation failed."); } finally { setBusyRequest(null); } }}>Recommend reject</button>
+                          </div></>
+                        : request.status === "pending" && (account.role === "admin" || account.role === "superadmin") && request.supervisorRecommendation
+                          ? <><small>Supervisor: {request.supervisorRecommendation}. {request.supervisorNote ?? ""}</small>
+                            <input className="input mt-2" type="number" min={0} max={request.requestedMinutes} value={approvedMinutes[String(request._id)] ?? String(request.requestedMinutes)} onChange={event => setApprovedMinutes(current => ({ ...current, [String(request._id)]: event.target.value }))} />
+                            <textarea className="input mt-2" rows={2} value={overtimeNotes[String(request._id)] ?? ""} onChange={event => setOvertimeNotes(current => ({ ...current, [String(request._id)]: event.target.value }))} placeholder="Final decision note (required for rejection)" />
+                            <div className="row gap-2 mt-2">
+                              <button className="btn btn-primary btn-sm" disabled={busyRequest !== null} onClick={async () => { const minutes = Number(approvedMinutes[String(request._id)] ?? request.requestedMinutes); if (!Number.isSafeInteger(minutes) || minutes < 0 || minutes > request.requestedMinutes) { notifyError("Approved minutes must be a whole number within the requested duration."); return; } setBusyRequest(String(request._id)); try { await decideOvertime({ requestId: request._id, decision: "approved", approvedMinutes: minutes }); success("Overtime approved."); } catch (error) { notifyError(error instanceof Error ? error.message : "Approval failed."); } finally { setBusyRequest(null); } }}>Approve</button>
+                              <button className="btn btn-outline btn-sm" disabled={busyRequest !== null || !(overtimeNotes[String(request._id)] ?? "").trim()} onClick={async () => { setBusyRequest(String(request._id)); try { await decideOvertime({ requestId: request._id, decision: "rejected", note: overtimeNotes[String(request._id)] }); success("Overtime rejected."); } catch (error) { notifyError(error instanceof Error ? error.message : "Rejection failed."); } finally { setBusyRequest(null); } }}>Reject</button>
+                            </div></>
+                          : <span className={"badge " + (request.status === "approved" ? "badge-success" : request.status === "pending" ? "badge-warning" : "badge-neutral")}>{request.status === "pending" ? request.supervisorRecommendation ? "Awaiting final decision" : "Awaiting supervisor" : request.status}</span>}
+                    </div>)}
+                  </div>}
                 </td>
                 <td>{row.incomplete ? <span className="badge badge-warning">Incomplete punches</span>
                   : row.shiftIssue ? <span className="badge badge-warning">{row.shiftIssue}</span>
                   : row.pendingPunchReview ? <span className="badge badge-warning">Punch review pending</span>
-                  : <><span className="badge badge-success">Auto-calculated</span><small>Review only · no approval needed</small></>}</td>
+                  : <><span className="badge badge-success">Auto-calculated</span><small>Regular hours · review only</small></>}</td>
               </tr>;
             })}</tbody>
           </table>
@@ -110,15 +136,6 @@ export function HourlyWorkforce() {
             </div>
           </div>
         </div>}
-    </div>
-    <div className="mt-6">
-      <div className="page-head">
-        <div>
-          <h3 className="t-h2">Overtime review</h3>
-          <p className="sub">Review employee-confirmed overtime alongside hourly workforce records. Supervisor recommendations and final administrator decisions stay separate.</p>
-        </div>
-      </div>
-      <OvertimeManagement />
     </div>
   </section>;
 }
