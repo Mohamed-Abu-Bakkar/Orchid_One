@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { Clock3 } from "lucide-react";
+import { OvertimeManagement } from "@/components/admin/overtime-management";
 
 const WORKFORCE_TIME_ZONE = "Asia/Kolkata";
 const money = (paise?: number | null) => paise == null
@@ -109,6 +110,15 @@ export function HourlyWorkforce() {
             </div>
           </div>
         </div>}
+    </div>
+    <div className="mt-6">
+      <div className="page-head">
+        <div>
+          <h3 className="t-h2">Overtime review</h3>
+          <p className="sub">Review employee-confirmed overtime alongside hourly workforce records. Supervisor recommendations and final administrator decisions stay separate.</p>
+        </div>
+      </div>
+      <OvertimeManagement />
     </div>
   </section>;
 }
