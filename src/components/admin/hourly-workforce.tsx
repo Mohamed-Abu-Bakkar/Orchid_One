@@ -38,8 +38,9 @@ export function HourlyWorkforce() {
   const [toDate, setToDate] = useState(today);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [overtimeFilter, setOvertimeFilter] = useState<"all" | "overtime_only" | "awaiting_supervisor" | "awaiting_admin" | "approved" | "rejected" | "no_overtime">("all");
   const hourly = useQuery(api.wages.hourlyAdminData,
-    fromDate && toDate && fromDate <= toDate ? { fromDate, toDate, page, pageSize } : "skip");
+    fromDate && toDate && fromDate <= toDate ? { fromDate, toDate, page, pageSize, overtimeFilter } : "skip");
 
   const rows = hourly?.rows ?? [];
   const pageCount = hourly?.pageCount ?? 1;
@@ -47,6 +48,7 @@ export function HourlyWorkforce() {
   const totalPayableMinutes = hourly?.totalPayableMinutes ?? 0;
   const totalEarningsPaise = hourly?.totalEarningsPaise ?? 0;
   const reviewCount = hourly?.reviewCount ?? 0;
+  const overtimeStats = hourly?.overtimeStats;
 
   if (account === undefined || account === null) return <section className="sec"><p className="sub">Loading account permissions…</p></section>;
 
@@ -58,16 +60,33 @@ export function HourlyWorkforce() {
       <div className="kpi card"><span className="kpi-label">Payable earnings</span><span className="kpi-val">{money(totalEarningsPaise)}</span></div>
       <div className="kpi card"><span className="kpi-label">Needs review</span><span className="kpi-val">{reviewCount}</span></div>
     </div>
+    <div className="grid-2-equal mt-4">
+      <div className="kpi card"><span className="kpi-label">Awaiting supervisor</span><span className="kpi-val">{overtimeStats?.awaitingSupervisorCount ?? 0}</span></div>
+      <div className="kpi card"><span className="kpi-label">Awaiting admin</span><span className="kpi-val">{overtimeStats?.awaitingAdminCount ?? 0}</span></div>
+      <div className="kpi card"><span className="kpi-label">Approved overtime</span><span className="kpi-val">{((overtimeStats?.approvedOvertimeMinutes ?? 0) / 60).toFixed(2)}h</span></div>
+      <div className="kpi card"><span className="kpi-label">Rejected requests</span><span className="kpi-val">{overtimeStats?.rejectedOvertimeCount ?? 0}</span></div>
+    </div>
     <div className="panel mt-4">
       <div className="employee-directory-toolbar">
         <label className="policy-field">From date<input className="input" type="date" value={fromDate} max={toDate} onChange={event => { setFromDate(event.target.value); setPage(1); }} /></label>
         <label className="policy-field">To date<input className="input" type="date" value={toDate} min={fromDate} onChange={event => { setToDate(event.target.value); setPage(1); }} /></label>
+        <label className="policy-field">Overtime filter
+          <select className="input" value={overtimeFilter} onChange={event => { setOvertimeFilter(event.target.value as typeof overtimeFilter); setPage(1); }}>
+            <option value="all">All workforce records</option>
+            <option value="overtime_only">Overtime only</option>
+            <option value="awaiting_supervisor">Awaiting supervisor</option>
+            <option value="awaiting_admin">Awaiting admin</option>
+            <option value="approved">Approved overtime</option>
+            <option value="rejected">Rejected overtime</option>
+            <option value="no_overtime">No overtime</option>
+          </select>
+        </label>
         <span className="t-caption text-tertiary">Maximum range: 31 days · Asia/Kolkata</span>
       </div>
       <p className="t-caption text-tertiary mt-3">30-min break deducted for shifts ≥ 8 hours.</p>
       {hourly === undefined ? <p className="sub">Loading hourly attendance…</p>
         : hourly.truncated ? <p className="form-error">More than 5,000 attendance events were found. Narrow the date range.</p>
-        : hourly.rows.length === 0 ? <div className="empty-state"><Clock3 size={24} /><strong>No hourly attendance records</strong><p>Employee check-in and check-out events will appear here.</p></div>
+        : hourly.rows.length === 0 ? <div className="empty-state"><Clock3 size={24} /><strong>No matching workforce records</strong><p>Try another overtime filter or date range.</p></div>
         : <div className="employee-directory-table-wrap">
           <table className="employee-directory-table">
             <thead><tr>
