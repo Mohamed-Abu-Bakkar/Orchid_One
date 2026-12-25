@@ -314,6 +314,19 @@ export const hourlyAdminData = query({
         maxRegularMinutes: validShift ? buckets.regularMinutes : 0,
         shiftIssue: assignments.length > 1 ? "Multiple shifts assigned" : !validShift ? "No valid shift assigned" : null,
         incomplete, pendingPunchReview, approvedOvertimeMinutes, pendingOvertimeMinutes, overtimeRequestCount: dayOvertimeRequests.length,
+        overtimeRequests: dayOvertimeRequests
+          .filter(request => request.status !== "awaiting_employee_confirmation" && request.status !== "expired" && request.reviewerNote !== "Employee declined the automatically detected overtime.")
+          .map(request => ({
+            _id: request._id,
+            requestedMinutes: request.requestedMinutes,
+            approvedMinutes: request.approvedMinutes,
+            status: request.status,
+            reason: request.reason,
+            supervisorRecommendation: request.supervisorRecommendation,
+            supervisorNote: request.supervisorNote,
+            reviewerNote: request.reviewerNote,
+            appliedMultiplier: request.appliedMultiplier,
+          })),
         review: review ? { _id: review._id, status: review.status, maxEligibleRegularMinutes: review.maxEligibleRegularMinutes ?? null, suggestedRegularMinutes: review.suggestedRegularMinutes, suggestedOvertimeMinutes: review.suggestedOvertimeMinutes, supervisorReason: review.supervisorReason, approvedRegularMinutes: review.approvedRegularMinutes, approvedOvertimeMinutes: review.approvedOvertimeMinutes, reviewerNote: review.reviewerNote, reviewedAt: review.reviewedAt, reviewerName: review.reviewedBy ? ((await ctx.db.get(review.reviewedBy))?.fullName ?? null) : null } : null,
         ratePaise: rate?.amountPaise ?? null, overtimeMultiplier: rate?.overtimeMultiplier ?? null,
         regularEarningsPaise: rate && !incomplete && !pendingPunchReview && validShift ? Math.round(regularMinutes * rate.amountPaise / 60) : null,
