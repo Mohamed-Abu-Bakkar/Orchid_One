@@ -604,20 +604,31 @@ export const liveAdminRoster = query({
     const today = getOrganizationWorkDate(now, organization.timezone);
     const todayStart = localDateTimeUtc(today, 0, organization.timezone);
     const tomorrowStart = localDateTimeUtc(today, 1440, organization.timezone);
-    const [employees, assignments] = await Promise.all([
+    const [employees, assignments, supervisorAccounts] = await Promise.all([
       ctx.db.query("employees")
         .withIndex("by_org_status", q => q.eq("organizationId", admin.organizationId).eq("status", "active"))
         .collect(),
       ctx.db.query("shiftAssignments")
         .withIndex("by_org_date", q => q.eq("organizationId", admin.organizationId).eq("workDate", today))
         .collect(),
+      ctx.db.query("users")
+        .withIndex("by_org", q => q.eq("organizationId", admin.organizationId))
+        .collect(),
     ]);
+    // Supervisors do not use the employee punch workflow. Exclude their linked
+    // employee profiles from attendance presence/absence classification.
+    const supervisorEmployeeIds = new Set(
+      supervisorAccounts
+        .filter(account => account.role === "supervisor" && account.employeeId)
+        .map(account => String(account.employeeId)),
+    );
+    const attendanceEmployees = employees.filter(employee => !supervisorEmployeeIds.has(String(employee._id)));
     const assignmentMap = new Map<string, any[]>();
     for (const assignment of assignments) {
       const key = String(assignment.employeeId);
       assignmentMap.set(key, [...(assignmentMap.get(key) ?? []), assignment]);
     }
-    const eligible = employees.filter(employee =>
+    const eligible = attendanceEmployees.filter(employee =>
       args.includeUnscheduled || (assignmentMap.get(String(employee._id))?.length ?? 0) > 0 || Boolean(employee.defaultShiftId)
     );
     const rows = await Promise.all(eligible.map(async employee => {
