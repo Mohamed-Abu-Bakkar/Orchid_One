@@ -380,3 +380,91 @@
   width: fit-content;
   margin: 0 0 8px auto;
 }
+
+
+/* Workforce overtime request cell: keep system detection details out of the table until requested. */
+.workforce-overtime-request {
+  width: min(100%, 250px);
+  min-width: 210px;
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  overflow: visible;
+}
+.workforce-overtime-request__summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.workforce-overtime-request__summary strong {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.workforce-overtime-request__reason {
+  position: relative;
+  flex: 0 0 auto;
+  color: var(--text-tertiary, #737373);
+}
+.workforce-overtime-request__reason::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 50;
+  left: 50%;
+  bottom: calc(100% + 9px);
+  transform: translate(-50%, 4px);
+  width: min(280px, 70vw);
+  padding: 9px 11px;
+  border: 1px solid var(--border, #d8d8d8);
+  border-radius: 8px;
+  background: var(--surface-elevated, #fff);
+  color: var(--text-primary, #222);
+  box-shadow: 0 8px 24px rgba(0,0,0,.14);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .12s ease, transform .12s ease, visibility .12s ease;
+}
+.workforce-overtime-request__reason:hover::after,
+.workforce-overtime-request__reason:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.workforce-overtime-request__review {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workforce-overtime-request .policy-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+}
+.workforce-overtime-request input,
+.workforce-overtime-request textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.workforce-overtime-request .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.workforce-overtime-request .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  .workforce-overtime-request { min-width: 190px; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workforce-overtime-request__reason::after { transition: none; }
+}
