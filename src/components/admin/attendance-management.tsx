@@ -5,7 +5,7 @@ import { getAdminErrorMessage } from "@/lib/admin-errors";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
-import { Activity, CalendarDays, CheckCircle2, Clock3, Download, MapPin, Search, ShieldAlert, Users } from "lucide-react";
+import { Activity, CalendarDays, CheckCircle2, Clock3, Download, Eye, MapPin, Search, ShieldAlert, Users } from "lucide-react";
 import { AttendanceExceptionReview } from "@/components/admin/attendance-exception-review";
 
 function localToday() {
