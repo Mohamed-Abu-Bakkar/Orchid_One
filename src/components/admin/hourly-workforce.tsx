@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
-import { Clock3 } from "lucide-react";
+import { Clock3, Eye } from "lucide-react";
 import { useAdminStatus } from "@/components/admin/admin-status";
 
 const WORKFORCE_TIME_ZONE = "Asia/Kolkata";
@@ -31,8 +31,10 @@ export function HourlyWorkforce() {
   const { success, error: notifyError } = useAdminStatus();
   const decideOvertime = useMutation(api.overtime.decide);
   const recommendOvertime = useMutation(api.overtime.recommend);
+  const updateOvertimeMinutes = useMutation(api.overtime.updateRequestedMinutes);
   const [overtimeNotes, setOvertimeNotes] = useState<Record<string, string>>({});
   const [approvedMinutes, setApprovedMinutes] = useState<Record<string, string>>({});
+  const [requestedMinutes, setRequestedMinutes] = useState<Record<string, string>>({});
   const [busyRequest, setBusyRequest] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState(() => shiftDate(today(), -6));
   const [toDate, setToDate] = useState(today);
@@ -105,33 +107,42 @@ export function HourlyWorkforce() {
                   </small>
                 </td>
                 <td>{formatWorkforceTime(row.firstCheckInAt)}</td>
-                <td>{formatWorkforceTime(row.lastCheckOutAt)}{row.systemGeneratedCheckout && <small>System-generated</small>}</td>
+                <td>{formatWorkforceTime(row.lastCheckOutAt)}{row.systemGeneratedCheckout && <span title="Checkout was created automatically by the system." aria-label="System-generated checkout information" style={{ display: "inline-flex", verticalAlign: "middle", marginLeft: 6, cursor: "help" }}><Eye size={14} /></span>}</td>
                 <td>{Math.floor(row.attendanceMinutes / 60)}h {row.attendanceMinutes % 60}m</td>
                 <td>{row.automaticBreakMinutes} min</td>
                 <td><strong>{payableHours}h</strong></td>
                 <td>{row.ratePaise == null ? "Not configured" : money(row.ratePaise) + "/hr"}</td>
                 <td><strong>{money(row.regularEarningsPaise)}</strong></td>
-                <td><strong>{((row.approvedOvertimeMinutes ?? 0) / 60).toFixed(2)}h approved</strong>
+                <td><strong>{row.approvedOvertimeMinutes ?? 0} min approved</strong>
                   {row.overtimeEarningsPaise != null && <small>{money(row.overtimeEarningsPaise)}</small>}
-                  {row.pendingOvertimeMinutes > 0 && <small>{(row.pendingOvertimeMinutes / 60).toFixed(2)}h awaiting review</small>}
+                  {row.pendingOvertimeMinutes > 0 && <small>{row.pendingOvertimeMinutes} min awaiting review</small>}
                   {row.overtimeRequests?.length > 0 && <div className="wage-form mt-2">
-                    {row.overtimeRequests.map((request: { _id: Id<"overtimeRequests">; requestedMinutes: number; reason: string; status: string; supervisorRecommendation?: string; supervisorNote?: string }) => <div key={String(request._id)} className="panel p-2 mt-2">
-                      <small><strong>{request.requestedMinutes}m requested</strong> · {request.reason}</small>
+                    {row.overtimeRequests.map((request: { _id: Id<"overtimeRequests">; requestedMinutes: number; reason: string; status: string; supervisorRecommendation?: string; supervisorNote?: string; supervisorReviewer?: { name?: string; role?: string } | null; finalReviewer?: { name?: string; role?: string } | null; approvedMinutes?: number; reviewerNote?: string }) => <div key={String(request._id)} className="panel p-2 mt-2">
+                      <div className="col gap-1"><strong>{request.requestedMinutes} min requested</strong><span className="text-secondary" style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}>{request.reason}</span></div>
                       {request.status === "pending" && account.role === "supervisor" && !request.supervisorRecommendation
-                        ? <><textarea className="input mt-2" rows={2} value={overtimeNotes[String(request._id)] ?? ""} onChange={event => setOvertimeNotes(current => ({ ...current, [String(request._id)]: event.target.value }))} placeholder="Recommendation note (required for rejection)" />
-                          <div className="row gap-2 mt-2">
+                        ? <div className="col gap-2 mt-2">
+                          <label className="policy-field">Adjust overtime minutes
+                            <input className="input" type="number" min={1} max={request.requestedMinutes} step={1} value={requestedMinutes[String(request._id)] ?? String(request.requestedMinutes)} onChange={event => setRequestedMinutes(current => ({ ...current, [String(request._id)]: event.target.value }))} />
+                          </label>
+                          <div className="row gap-2">
+                            <button className="btn btn-outline btn-sm" disabled={busyRequest !== null || Number(requestedMinutes[String(request._id)] ?? request.requestedMinutes) === request.requestedMinutes} onClick={async () => { const minutes = Number(requestedMinutes[String(request._id)] ?? request.requestedMinutes); if (!Number.isSafeInteger(minutes) || minutes <= 0 || minutes > request.requestedMinutes) { notifyError("Minutes must be a whole number between 1 and the detected request duration."); return; } setBusyRequest(String(request._id)); try { await updateOvertimeMinutes({ requestId: request._id, requestedMinutes: minutes }); success("Overtime minutes updated."); } catch (error) { notifyError(error instanceof Error ? error.message : "Could not update overtime minutes."); } finally { setBusyRequest(null); } }}>Save minutes</button>
+                          </div>
+                          <label className="policy-field">Recommendation note
+                            <textarea className="input" style={{ width: "100%", minWidth: 0, boxSizing: "border-box", resize: "vertical" }} rows={3} value={overtimeNotes[String(request._id)] ?? ""} onChange={event => setOvertimeNotes(current => ({ ...current, [String(request._id)]: event.target.value }))} placeholder="Required when recommending rejection" />
+                          </label>
+                          <div className="row gap-2">
                             <button className="btn btn-primary btn-sm" disabled={busyRequest !== null} onClick={async () => { setBusyRequest(String(request._id)); try { await recommendOvertime({ requestId: request._id, decision: "approved", note: overtimeNotes[String(request._id)] }); success("Supervisor recommendation submitted."); } catch (error) { notifyError(error instanceof Error ? error.message : "Recommendation failed."); } finally { setBusyRequest(null); } }}>Recommend</button>
                             <button className="btn btn-outline btn-sm" disabled={busyRequest !== null || !(overtimeNotes[String(request._id)] ?? "").trim()} onClick={async () => { setBusyRequest(String(request._id)); try { await recommendOvertime({ requestId: request._id, decision: "rejected", note: overtimeNotes[String(request._id)] }); success("Supervisor rejection recommendation submitted."); } catch (error) { notifyError(error instanceof Error ? error.message : "Recommendation failed."); } finally { setBusyRequest(null); } }}>Recommend reject</button>
-                          </div></>
+                          </div></div>
                         : request.status === "pending" && (account.role === "admin" || account.role === "superadmin") && request.supervisorRecommendation
-                          ? <><small>Supervisor: {request.supervisorRecommendation}. {request.supervisorNote ?? ""}</small>
-                            <input className="input mt-2" type="number" min={0} max={request.requestedMinutes} value={approvedMinutes[String(request._id)] ?? String(request.requestedMinutes)} onChange={event => setApprovedMinutes(current => ({ ...current, [String(request._id)]: event.target.value }))} />
-                            <textarea className="input mt-2" rows={2} value={overtimeNotes[String(request._id)] ?? ""} onChange={event => setOvertimeNotes(current => ({ ...current, [String(request._id)]: event.target.value }))} placeholder="Final decision note (required for rejection)" />
+                          ? <><small>Supervisor {request.supervisorRecommendation}: {request.supervisorReviewer?.name ?? "Supervisor"} {request.supervisorNote ?? ""}</small>
+                            <label className="policy-field">Final approved minutes<input className="input" type="number" min={0} max={request.requestedMinutes} value={approvedMinutes[String(request._id)] ?? String(request.requestedMinutes)} onChange={event => setApprovedMinutes(current => ({ ...current, [String(request._id)]: event.target.value }))} /></label>
+                            <label className="policy-field">Final decision note<textarea className="input" style={{ width: "100%", minWidth: 0, boxSizing: "border-box", resize: "vertical" }} rows={3} value={overtimeNotes[String(request._id)] ?? ""} onChange={event => setOvertimeNotes(current => ({ ...current, [String(request._id)]: event.target.value }))} placeholder="Required when rejecting" /></label>
                             <div className="row gap-2 mt-2">
                               <button className="btn btn-primary btn-sm" disabled={busyRequest !== null} onClick={async () => { const minutes = Number(approvedMinutes[String(request._id)] ?? request.requestedMinutes); if (!Number.isSafeInteger(minutes) || minutes < 0 || minutes > request.requestedMinutes) { notifyError("Approved minutes must be a whole number within the requested duration."); return; } setBusyRequest(String(request._id)); try { await decideOvertime({ requestId: request._id, decision: "approved", approvedMinutes: minutes }); success("Overtime approved."); } catch (error) { notifyError(error instanceof Error ? error.message : "Approval failed."); } finally { setBusyRequest(null); } }}>Approve</button>
                               <button className="btn btn-outline btn-sm" disabled={busyRequest !== null || !(overtimeNotes[String(request._id)] ?? "").trim()} onClick={async () => { setBusyRequest(String(request._id)); try { await decideOvertime({ requestId: request._id, decision: "rejected", note: overtimeNotes[String(request._id)] }); success("Overtime rejected."); } catch (error) { notifyError(error instanceof Error ? error.message : "Rejection failed."); } finally { setBusyRequest(null); } }}>Reject</button>
                             </div></>
-                          : <span className={"badge " + (request.status === "approved" ? "badge-success" : request.status === "pending" ? "badge-warning" : "badge-neutral")}>{request.status === "pending" ? request.supervisorRecommendation ? "Awaiting final decision" : "Awaiting supervisor" : request.status}</span>}
+                          : <span className={"badge " + (request.status === "approved" ? "badge-success" : request.status === "pending" ? "badge-warning" : "badge-neutral")}>{request.status === "pending" ? request.supervisorRecommendation ? "Awaiting final decision" : "Awaiting supervisor" : request.status}</span>}{request.status === "approved" && <small>Approved: {request.approvedMinutes ?? 0} min · {request.finalReviewer?.name ?? "Administrator"} ({request.finalReviewer?.role ?? "admin"})</small>}{request.status === "approved" && request.reviewerNote && <small>{request.reviewerNote}</small>}
                     </div>)}
                   </div>}
                 </td>
