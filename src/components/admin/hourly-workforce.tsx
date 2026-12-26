@@ -107,7 +107,7 @@ export function HourlyWorkforce() {
                   </small>
                 </td>
                 <td>{formatWorkforceTime(row.firstCheckInAt)}</td>
-                <td>{formatWorkforceTime(row.lastCheckOutAt)}{row.systemGeneratedCheckout && <span className="system-info-tooltip" title="This checkout was generated automatically by Orchid One because an employee checkout was not recorded." aria-label="View automatic checkout details"><Eye size={14} /></span>}</td>
+                <td>{formatWorkforceTime(row.lastCheckOutAt)}{row.systemGeneratedCheckout && <span className="system-info-tooltip" tabIndex={0} title="This checkout was generated automatically by Orchid One because an employee checkout was not recorded." aria-label="View automatic checkout details"><Eye size={14} /></span>}</td>
                 <td>{Math.floor(row.attendanceMinutes / 60)}h {row.attendanceMinutes % 60}m</td>
                 <td>{row.automaticBreakMinutes} min</td>
                 <td><strong>{payableHours}h</strong></td>
