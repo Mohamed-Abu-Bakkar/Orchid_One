@@ -269,10 +269,10 @@ export function AttendanceManagement() {
                   <td>{row.outsideGeofenceEvents ? <span className="badge badge-warning"><MapPin size={12}/> {row.outsideGeofenceEvents} exception(s)</span> : <span className="badge badge-success">Passed</span>}</td>
                   <td>{row.pendingReviews ? <span className="badge badge-warning">{row.pendingReviews} pending</span> : row.rejectedEvents ? <span className="badge badge-warning">{row.rejectedEvents} rejected</span> : <span className="badge badge-neutral">{row.status === "present" ? "Recorded" : "Events only"}</span>}</td>
                   <td><details><summary className="section-link">Event history</summary><div className="attendance-event-history">{row.events.map((event: any) => <div className="attendance-event-row" key={event._id}>
-                    <div><strong>{event.eventType.replace("_", " ")}</strong><small>{stamp(event.receivedAt, timezone)}</small>{event.systemGenerated && <span className="badge badge-neutral">System generated</span>}</div>
+                    <div><strong>{event.eventType.replace("_", " ")}</strong><small>{stamp(event.receivedAt, timezone)}</small>{event.systemGenerated && <span className="system-info-tooltip" title="This attendance event was generated automatically by Orchid One." aria-label="System-generated attendance event information"><Eye size={14} /></span>}</div>
                     <span className={"badge "+(event.locationType === "remote" || event.geofencePassed === true ? "badge-success" : "badge-warning")}>{event.locationType === "remote" ? "Remote · no geofence" : event.geofencePassed ? "Inside geofence" : event.reviewStatus.replace("_", " ")}</span>
                     <small>{event.locationName} · {event.accuracyM != null ? `GPS ±${Math.round(event.accuracyM)}m` : "GPS unavailable"}</small>
-                    {event.systemGeneratedReason && <small>Correction: {event.systemGeneratedReason}</small>}
+                    {event.systemGeneratedReason && <span className="system-info-tooltip" title={"System correction: " + event.systemGeneratedReason} aria-label="View system correction details"><Eye size={14} /></span>}
                     {event.reviewNote && <small>Review note: {event.reviewNote}</small>}
                   </div>)}</div></details></td>
                 </tr>)}</tbody>
