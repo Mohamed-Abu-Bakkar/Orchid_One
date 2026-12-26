@@ -357,3 +357,26 @@
 .workforce-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--border,#e5e7eb)}
 .workforce-page-size{display:inline-block;width:auto;min-width:64px;margin-left:6px;padding:5px 8px}
 @media(max-width:640px){.workforce-pagination{align-items:flex-start;flex-direction:column}.workforce-pagination>.row{width:100%;justify-content:space-between;flex-wrap:wrap}.workforce-tab{padding:0 11px;font-size:13px}}
+
+
+/* Compact, accessible disclosure for system-generated operational details. */
+.system-info-tooltip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin-inline-start: 6px;
+  color: var(--text-tertiary, #737373);
+  cursor: help;
+  border-radius: 4px;
+}
+.system-info-tooltip:hover,
+.system-info-tooltip:focus-visible {
+  color: var(--text-primary, currentColor);
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.system-info-tooltip--intro {
+  width: fit-content;
+  margin: 0 0 8px auto;
+}
