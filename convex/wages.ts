@@ -254,7 +254,7 @@ export const hourlyAdminData = query({
     const overtimeMap = new Map<string, typeof overtimeRequests>();
     for (const request of overtimeRequests) { const key = String(request.employeeId) + ":" + request.workDate; const list = overtimeMap.get(key) ?? []; list.push(request); overtimeMap.set(key, list); }
     const reviewerIds = [...new Set(overtimeRequests.flatMap(request => [request.reviewedBy, request.supervisorReviewedBy]).filter(Boolean).map(String))];
-    const reviewerUsers = await Promise.all(reviewerIds.map(id => ctx.db.get(id as any)));
+    const reviewerUsers = await Promise.all(reviewerIds.map(id => ctx.db.get(id as Id<"users">)));
     const reviewerMap = new Map(reviewerUsers.filter(Boolean).map(reviewer => [String(reviewer!._id), { name: reviewer!.fullName, role: reviewer!.role }]));
     const rows: any[] = [];
     let awaitingSupervisorCount = 0;
