@@ -49,3 +49,8 @@ export async function requirePrimarySuperadmin(ctx: QueryCtx | MutationCtx) {
   if (user.isPrimarySuperadmin !== true) throw new Error("PRIMARY_SUPERADMIN_REQUIRED");
   return user;
 }
+
+/** Organization-wide workforce operations access. Supervisors share operational permissions, but not final approval or HR administration. */
+export async function requireWorkforceManager(ctx: QueryCtx | MutationCtx) {
+  return requireRole(ctx, ["superadmin", "admin", "supervisor"]);
+}
