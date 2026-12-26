@@ -253,6 +253,9 @@ export const hourlyAdminData = query({
     const reviewMap = new Map(reviews.map(review => [String(review.employeeId) + ":" + review.workDate, review]));
     const overtimeMap = new Map<string, typeof overtimeRequests>();
     for (const request of overtimeRequests) { const key = String(request.employeeId) + ":" + request.workDate; const list = overtimeMap.get(key) ?? []; list.push(request); overtimeMap.set(key, list); }
+    const reviewerIds = [...new Set(overtimeRequests.flatMap(request => [request.reviewedBy, request.supervisorReviewedBy]).filter(Boolean).map(String))];
+    const reviewerUsers = await Promise.all(reviewerIds.map(id => ctx.db.get(id as any)));
+    const reviewerMap = new Map(reviewerUsers.filter(Boolean).map(reviewer => [String(reviewer!._id), { name: reviewer!.fullName, role: reviewer!.role }]));
     const rows: any[] = [];
     let awaitingSupervisorCount = 0;
     let awaitingAdminCount = 0;
@@ -337,6 +340,10 @@ export const hourlyAdminData = query({
             supervisorNote: request.supervisorNote,
             reviewerNote: request.reviewerNote,
             appliedMultiplier: request.appliedMultiplier,
+            supervisorReviewer: request.supervisorReviewedBy ? reviewerMap.get(String(request.supervisorReviewedBy)) ?? null : null,
+            finalReviewer: request.reviewedBy ? reviewerMap.get(String(request.reviewedBy)) ?? null : null,
+            supervisorReviewedAt: request.supervisorReviewedAt ?? null,
+            reviewedAt: request.reviewedAt ?? null,
           })),
         review: review ? { _id: review._id, status: review.status, maxEligibleRegularMinutes: review.maxEligibleRegularMinutes ?? null, suggestedRegularMinutes: review.suggestedRegularMinutes, suggestedOvertimeMinutes: review.suggestedOvertimeMinutes, supervisorReason: review.supervisorReason, approvedRegularMinutes: review.approvedRegularMinutes, approvedOvertimeMinutes: review.approvedOvertimeMinutes, reviewerNote: review.reviewerNote, reviewedAt: review.reviewedAt, reviewerName: review.reviewedBy ? ((await ctx.db.get(review.reviewedBy))?.fullName ?? null) : null } : null,
         ratePaise: rate?.amountPaise ?? null, overtimeMultiplier: rate?.overtimeMultiplier ?? null,
