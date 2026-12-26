@@ -1,6 +1,6 @@
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { requireAdmin, requireIdentity, requireOrganizationAdmin } from "./lib/auth";
+import { requireAdmin, requireIdentity, requireOrganizationAdmin, requireWorkforceManager } from "./lib/auth";
 
 const employmentType = v.union(v.literal("permanent"), v.literal("hourly"), v.literal("daily"), v.literal("contract"));
 const employeeStatus = v.union(v.literal("active"), v.literal("inactive"), v.literal("pending"), v.literal("archived"));
@@ -198,7 +198,7 @@ export const archiveLocation = mutation({
 export const updateShift = mutation({
   args: { shiftId: v.id("shifts"), name: v.string(), startMinute: v.number(), endMinute: v.number(), breakMinutes: v.number() },
   handler: async (ctx, args) => {
-    const admin = await requireOrganizationAdmin(ctx);
+    const admin = await requireWorkforceManager(ctx);
     const shift = await ctx.db.get(args.shiftId);
     if (!shift || shift.organizationId !== admin.organizationId) throw new Error("SHIFT_NOT_FOUND");
     const name = args.name.trim();
@@ -214,7 +214,7 @@ export const updateShift = mutation({
 export const archiveShift = mutation({
   args: { shiftId: v.id("shifts") },
   handler: async (ctx, { shiftId }) => {
-    const admin = await requireOrganizationAdmin(ctx);
+    const admin = await requireWorkforceManager(ctx);
     const shift = await ctx.db.get(shiftId);
     if (!shift || shift.organizationId !== admin.organizationId) throw new Error("SHIFT_NOT_FOUND");
     const [employees, assignments, teams] = await Promise.all([
@@ -232,7 +232,7 @@ export const archiveShift = mutation({
 export const updateTeam = mutation({
   args: { teamId: v.id("teams"), name: v.string(), shiftId: v.id("shifts") },
   handler: async (ctx, args) => {
-    const admin = await requireOrganizationAdmin(ctx);
+    const admin = await requireWorkforceManager(ctx);
     const team = await ctx.db.get(args.teamId);
     const shift = await ctx.db.get(args.shiftId);
     const name = args.name.trim();
@@ -248,7 +248,7 @@ export const updateTeam = mutation({
 export const archiveTeam = mutation({
   args: { teamId: v.id("teams") },
   handler: async (ctx, { teamId }) => {
-    const admin = await requireOrganizationAdmin(ctx);
+    const admin = await requireWorkforceManager(ctx);
     const team = await ctx.db.get(teamId);
     if (!team || team.organizationId !== admin.organizationId) throw new Error("TEAM_NOT_FOUND");
     await ctx.db.patch(teamId, { isActive: false });
