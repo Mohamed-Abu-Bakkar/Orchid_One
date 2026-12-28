@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireIdentity, requireRole } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 
 function localDate(timestamp: number, timeZone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(timestamp));
@@ -27,7 +28,7 @@ export const myDailyFeedback = query({
     if (!employee || employee.organizationId !== user.organizationId || employee.status !== "active") throw new Error("EMPLOYEE_INACTIVE");
     const organization = await ctx.db.get(user.organizationId);
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
-    const timeZone = organization.timezone || "Asia/Kolkata";
+    const timeZone = ORCHID_TIME_ZONE;
     const now = Date.now(), workDate = args.workDate ?? localDate(now, timeZone);
     const deadline = organization.feedbackDeadlineTime ?? "20:00";
     const record = await ctx.db.query("dailyEmployeeFeedback").withIndex("by_employee_date", q => q.eq("employeeId", employee._id).eq("workDate", workDate)).unique();
@@ -51,7 +52,7 @@ export const submitDailyFeedback = mutation({
     if (!Number.isInteger(args.selfRating) || args.selfRating < 1 || args.selfRating > 5) throw new Error("INVALID_SELF_RATING");
     const organization = await ctx.db.get(user.organizationId);
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
-    const timeZone = organization.timezone || "Asia/Kolkata", today = localDate(Date.now(), timeZone);
+    const timeZone = ORCHID_TIME_ZONE, today = localDate(Date.now(), timeZone);
     if (args.workDate !== today) throw new Error("FEEDBACK_DATE_MUST_BE_TODAY");
     if (!await isWorkingDay(ctx, user.organizationId, employee, today)) throw new Error("FEEDBACK_NOT_REQUIRED_NON_WORKING_DAY");
     const existing = await ctx.db.query("dailyEmployeeFeedback").withIndex("by_employee_date", q => q.eq("employeeId", employee._id).eq("workDate", today)).unique();
@@ -85,7 +86,7 @@ export const adminFeedbackWorkspace = query({
     const now = Date.now();
     return { deadline, employees: workingEmployees.filter(item => item.workingDay).map(({ employee }) => {
       const record = byEmployee.get(String(employee._id));
-      return { employeeId: employee._id, employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "), employeeCode: employee.employeeCode, departmentId: employee.departmentId, submitted: !!record, record: record ?? null, locked: afterDeadline(now, organization.timezone || "Asia/Kolkata", deadline) && !record?.reopenedAt && !reopenedEmployees.has(String(employee._id)) };
+      return { employeeId: employee._id, employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "), employeeCode: employee.employeeCode, departmentId: employee.departmentId, submitted: !!record, record: record ?? null, locked: afterDeadline(now, ORCHID_TIME_ZONE, deadline) && !record?.reopenedAt && !reopenedEmployees.has(String(employee._id)) };
     }) };
   },
 });
