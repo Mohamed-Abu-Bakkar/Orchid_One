@@ -5,6 +5,7 @@ import { getAdminErrorMessage } from "@/lib/admin-errors";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { indiaDateKey } from "@/lib/timezone";
 import { Save, X } from "lucide-react";
 
 type EmployeeRecord = {
@@ -143,7 +144,7 @@ export function EmployeeEditModal({
                     <label className="policy-field">Last name<input className="input" maxLength={80} value={lastName} onChange={event => setLastName(event.target.value)} /></label>
                     <label className="policy-field">Email address<input className="input" type="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} /></label>
                     <label className="policy-field">Phone number *<input className="input" required maxLength={20} value={phone} onChange={event => setPhone(event.target.value)} /></label>
-                    <label className="policy-field">Date of birth *<input className="input" type="date" required min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={dateOfBirth} onChange={event => setDateOfBirth(event.target.value)} /></label>
+                    <label className="policy-field">Date of birth *<input className="input" type="date" required min="1900-01-01" max={indiaDateKey()} value={dateOfBirth} onChange={event => setDateOfBirth(event.target.value)} /></label>
                   </div>
                 </div>
 

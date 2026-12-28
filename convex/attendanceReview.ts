@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireRole } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 import { calculateShiftWorkBuckets } from "./attendanceTimePolicy";
 
 function localDateTimeUtc(date: string, minuteOfDay: number, timeZone: string): number {
@@ -19,9 +20,9 @@ function localDateTimeUtc(date: string, minuteOfDay: number, timeZone: string): 
 }
 
 async function refreshDay(ctx: any, event: any, organization: any) {
-  const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
-  const start = localDateTimeUtc(workDate, 0, organization.timezone);
-  const end = localDateTimeUtc(workDate, 1440, organization.timezone);
+  const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(event.receivedAt));
+  const start = localDateTimeUtc(workDate, 0, ORCHID_TIME_ZONE);
+  const end = localDateTimeUtc(workDate, 1440, ORCHID_TIME_ZONE);
   const events = await ctx.db.query("attendanceEvents")
     .withIndex("by_employee_time", (q: any) => q.eq("employeeId", event.employeeId).gte("receivedAt", start).lt("receivedAt", end))
     .collect();
@@ -38,8 +39,8 @@ async function refreshDay(ctx: any, event: any, organization: any) {
     const shift = shiftId ? await ctx.db.get(shiftId) : null;
     const validShift = shift && shift.organizationId === event.organizationId && shift.isActive &&
       shift.endMinute > shift.startMinute && shift.endMinute <= 1440;
-    const shiftStartAt = validShift ? localDateTimeUtc(workDate, shift.startMinute, organization.timezone) : undefined;
-    const shiftEndAt = validShift ? localDateTimeUtc(workDate, shift.endMinute, organization.timezone) : undefined;
+    const shiftStartAt = validShift ? localDateTimeUtc(workDate, shift.startMinute, ORCHID_TIME_ZONE) : undefined;
+    const shiftEndAt = validShift ? localDateTimeUtc(workDate, shift.endMinute, ORCHID_TIME_ZONE) : undefined;
     buckets = calculateShiftWorkBuckets(events, shiftStartAt, shiftEndAt);
   } catch {
     incomplete = true;
@@ -114,8 +115,8 @@ export const openSessions = query({
     const reviewer = await requireRole(ctx, ["supervisor", "admin", "superadmin"]);
     const organization = await ctx.db.get(reviewer.organizationId);
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date());
-    const todayStart = localDateTimeUtc(today, 0, organization.timezone);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date());
+    const todayStart = localDateTimeUtc(today, 0, ORCHID_TIME_ZONE);
     const employees = await ctx.db.query("employees")
       .withIndex("by_org_status", q => q.eq("organizationId", reviewer.organizationId).eq("status", "active"))
       .collect();
@@ -134,16 +135,16 @@ export const openSessions = query({
           .first(),
       ]);
       const blockingPending = pendingEvents.find(event => {
-        const eventDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
+        const eventDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(event.receivedAt));
         return eventDate === today || event.eventType !== "check_out";
       });
       const hasOpenPriorSession = Boolean(latestPrior && latestPrior.eventType !== "check_out");
       if (!blockingPending && !hasOpenPriorSession) return null;
 
       const blocker = blockingPending ?? latestPrior!;
-      const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(blocker.receivedAt));
+      const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(blocker.receivedAt));
       const pendingOnWorkday = pendingEvents.some(event =>
-        new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt)) === workDate
+        new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(event.receivedAt)) === workDate
       );
       const [location] = await Promise.all([ctx.db.get(blocker.locationId)]);
       return {
@@ -192,8 +193,8 @@ export const resolveOpenSession = mutation({
     const note = args.note.trim();
     if (note.length < 3) throw new Error("CORRECTION_NOTE_REQUIRED");
 
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(now));
-    const todayStart = localDateTimeUtc(today, 0, organization.timezone);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(now));
+    const todayStart = localDateTimeUtc(today, 0, ORCHID_TIME_ZONE);
     const latest = await ctx.db.query("attendanceEvents")
       .withIndex("by_employee_time", q => q.eq("employeeId", employee._id).lt("receivedAt", todayStart))
       .filter(q => q.neq(q.field("reviewStatus"), "rejected"))
@@ -206,14 +207,14 @@ export const resolveOpenSession = mutation({
       .withIndex("by_employee_review_time", q => q.eq("employeeId", employee._id).eq("reviewStatus", "pending"))
       .collect();
     const blockingPending = pendingEvents.some(event => {
-      const eventDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
+      const eventDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(event.receivedAt));
       return eventDate === today || event.eventType !== "check_out";
     });
     if (blockingPending) throw new Error("ATTENDANCE_REVIEW_MUST_BE_RESOLVED_FIRST");
 
-    const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(latest.receivedAt));
-    const dayStart = localDateTimeUtc(workDate, 0, organization.timezone);
-    const dayEnd = localDateTimeUtc(workDate, 1440, organization.timezone);
+    const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(latest.receivedAt));
+    const dayStart = localDateTimeUtc(workDate, 0, ORCHID_TIME_ZONE);
+    const dayEnd = localDateTimeUtc(workDate, 1440, ORCHID_TIME_ZONE);
     if (args.checkoutAt <= latest.receivedAt || args.checkoutAt < dayStart || args.checkoutAt >= dayEnd || args.checkoutAt >= todayStart) {
       throw new Error("CORRECTION_TIME_OUTSIDE_ATTENDANCE_DAY");
     }

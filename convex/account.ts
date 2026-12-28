@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
+import { ORCHID_TIME_ZONE } from "./timezone";
 
 const accountStatusValidator = v.union(v.literal("active"), v.literal("suspended"));
 const roleValidator = v.union(v.literal("superadmin"), v.literal("admin"), v.literal("supervisor"), v.literal("employee"));
@@ -12,7 +13,10 @@ async function getOrCreateOrganization(ctx: MutationCtx) {
     .withIndex("by_code", (q) => q.eq("code", code))
     .unique();
 
-  if (existing) return existing._id;
+  if (existing) {
+    if (existing.timezone !== ORCHID_TIME_ZONE) await ctx.db.patch(existing._id, { timezone: ORCHID_TIME_ZONE, updatedAt: Date.now() });
+    return existing._id;
+  }
 
   const now = Date.now();
   return ctx.db.insert("organizations", {
@@ -91,6 +95,8 @@ export const getMyAccountStatus = query({
       .unique();
 
     if (!user) return null;
+    const organization = await ctx.db.get(user.organizationId);
+    if (organization && organization.timezone !== ORCHID_TIME_ZONE) await ctx.db.patch(organization._id, { timezone: ORCHID_TIME_ZONE, updatedAt: Date.now() });
     return {
       status: user.accountStatus === "suspended" || !user.isActive ? "suspended" as const : "active" as const,
       role: user.role as "superadmin" | "admin" | "supervisor" | "employee",

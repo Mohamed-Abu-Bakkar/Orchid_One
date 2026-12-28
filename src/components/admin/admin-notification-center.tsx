@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import "./admin-notification-center.css";
+import { indiaDateKey, addIndiaCalendarDays, formatIndiaDate } from "@/lib/timezone";
 
 type Filter = "all" | "unread";
 type NotificationItem = NonNullable<ReturnType<typeof useQuery<typeof api.notifications.listMine>>>["items"][number];
@@ -30,12 +31,10 @@ function notificationDestination(item: NotificationItem): "leave" | "overtime" |
   return undefined;
 }
 
-function dayGroup(timestamp: number, now: Date): "Today" | "Yesterday" | "Earlier" {
-  const date = new Date(timestamp);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const difference = Math.round((today - day) / 86_400_000);
-  return difference <= 0 ? "Today" : difference === 1 ? "Yesterday" : "Earlier";
+function dayGroup(timestamp: number): "Today" | "Yesterday" | "Earlier" {
+  const itemDate = indiaDateKey(timestamp);
+  const today = indiaDateKey();
+  return itemDate === today ? "Today" : itemDate === addIndiaCalendarDays(today, -1) ? "Yesterday" : "Earlier";
 }
 
 function relativeTime(timestamp: number, now: number) {
@@ -46,14 +45,11 @@ function relativeTime(timestamp: number, now: number) {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(timestamp));
+  return formatIndiaDate(timestamp, { day: "numeric", month: "short" });
 }
 
 function fullTime(timestamp: number) {
-  return new Intl.DateTimeFormat("en-IN", {
-    weekday: "short", day: "numeric", month: "short", year: "numeric",
-    hour: "numeric", minute: "2-digit",
-  }).format(new Date(timestamp));
+  return formatIndiaDate(timestamp, { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 export function AdminNotificationCenter({ onNavigate }: { onNavigate: (destination: "leave" | "overtime") => void }) {
@@ -76,7 +72,7 @@ export function AdminNotificationCenter({ onNavigate }: { onNavigate: (destinati
   const groupedItems = useMemo(() => {
     const groups: { title: string; items: typeof visibleItems }[] = [];
     for (const title of ["Today", "Yesterday", "Earlier"] as const) {
-      const group = visibleItems.filter(item => dayGroup(item.createdAt, new Date(now)) === title);
+      const group = visibleItems.filter(item => dayGroup(item.createdAt) === title);
       if (group.length) groups.push({ title, items: group });
     }
     return groups;

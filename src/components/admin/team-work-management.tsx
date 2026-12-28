@@ -6,15 +6,13 @@ import { api } from "@/../convex/_generated/api";
 import { CreatableSelect } from "@/components/admin/creatable-select";
 import { getAdminErrorMessage } from "@/lib/admin-errors";
 import { useAdminStatus } from "@/components/admin/admin-status";
+import { indiaDateKey } from "@/lib/timezone";
 
 type Tab = "overview" | "assignments" | "teams" | "recurring" | "categories";
 type Priority = "low" | "normal" | "high";
 type TargetType = "team" | "employee" | "employees";
 
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+const today = () => indiaDateKey();
 const minute = (value: string) => {
   const [h, m] = value.split(":").map(Number);
   return h * 60 + m;

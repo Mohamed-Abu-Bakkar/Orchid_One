@@ -2,6 +2,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { requireAdmin, requireOrganizationAdmin, requireRole } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 import { notifyEmployee } from "./lib/notifications";
 import { calculateMonthlyAccrual, nextCalendarMonth } from "./leaveAccrual";
 
@@ -95,7 +96,7 @@ export const setMonthlyAccrual=mutation({args:{leaveTypeId:v.id("leaveTypes"),mo
 export const runMonthlyLeaveAccrual=internalMutation({args:{},handler:async(ctx)=>{
  const organizations=await ctx.db.query("organizations").collect();let credited=0;const now=Date.now();
  for(const org of organizations){
-  const today=new Intl.DateTimeFormat("en-CA",{timeZone:org.timezone??"Asia/Kolkata"}).format(new Date(now)),currentMonth=today.slice(0,7);
+  const today=new Intl.DateTimeFormat("en-CA",{timeZone:ORCHID_TIME_ZONE}).format(new Date(now)),currentMonth=today.slice(0,7);
   const [employees,types]=await Promise.all([ctx.db.query("employees").withIndex("by_org_code",q=>q.eq("organizationId",org._id)).collect(),ctx.db.query("leaveTypes").withIndex("by_org",q=>q.eq("organizationId",org._id)).collect()]);
   for(const employee of employees.filter(e=>e.status==="active")){
    for(const type of types.filter(t=>t.isActive&&(t.monthlyAccrual??0)>0&&t.monthlyAccrualStartMonth&&t.monthlyAccrualStartMonth<=currentMonth)){

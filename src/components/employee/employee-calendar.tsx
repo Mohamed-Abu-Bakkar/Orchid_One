@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight, CalendarDays, PartyPopper, Sparkles, Gift, Info } from "lucide-react";
 import { api } from "@/../convex/_generated/api";
+import { indiaDateParts } from "@/lib/timezone";
 
 type CalendarEvent = {
   id: string;
@@ -28,19 +29,17 @@ const eventStyles = {
 } as const;
 
 export function EmployeeCalendar() {
-  const [cursor, setCursor] = useState(() => new Date());
-  const [selected, setSelected] = useState(() => {
-    const now = new Date();
-    return dateKey(now.getFullYear(), now.getMonth(), now.getDate());
-  });
-  const year = cursor.getFullYear();
-  const month = cursor.getMonth();
+  const [cursor, setCursor] = useState(() => { const now = indiaDateParts(); return new Date(Date.UTC(now.year, now.month - 1, 1)); });
+  const [selected, setSelected] = useState(() => { const now = indiaDateParts(); return dateKey(now.year, now.month - 1, now.day); });
+  const year = cursor.getUTCFullYear();
+  const month = cursor.getUTCMonth();
   const fromDate = dateKey(year, month, 1);
   const toDate = dateKey(year, month, new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
   const records = useQuery(api.employee.myCalendarEvents, { fromDate, toDate }) as CalendarEvent[] | undefined;
   const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const leading = new Date(Date.UTC(year, month, 1)).getUTCDay();
-  const today = (() => { const now = new Date(); return dateKey(now.getFullYear(), now.getMonth(), now.getDate()); })();
+  const todayParts = indiaDateParts();
+  const today = dateKey(todayParts.year, todayParts.month - 1, todayParts.day);
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
@@ -62,9 +61,9 @@ export function EmployeeCalendar() {
 
   const selectedEvents = eventsByDate.get(selected) ?? [];
   const changeMonth = (offset: number) => {
-    const next = new Date(year, month + offset, 1);
+    const next = new Date(Date.UTC(year, month + offset, 1));
     setCursor(next);
-    setSelected(dateKey(next.getFullYear(), next.getMonth(), 1));
+    setSelected(dateKey(next.getUTCFullYear(), next.getUTCMonth(), 1));
   };
 
   return (

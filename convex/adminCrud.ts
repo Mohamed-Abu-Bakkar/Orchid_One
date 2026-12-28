@@ -1,6 +1,7 @@
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { requireAdmin, requireIdentity, requireOrganizationAdmin, requireWorkforceManager } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 
 const employmentType = v.union(v.literal("permanent"), v.literal("hourly"), v.literal("daily"), v.literal("contract"));
 const employeeStatus = v.union(v.literal("active"), v.literal("inactive"), v.literal("pending"), v.literal("archived"));
@@ -72,7 +73,7 @@ export const updateEmployee = mutation({
       if (!/^\d{4}-\d{2}-\d{2}$/.test(args.dateOfBirth)) throw new Error("INVALID_DATE_OF_BIRTH");
       const [birthYear, birthMonth, birthDay] = args.dateOfBirth.split("-").map(Number);
       const birthDate = new Date(Date.UTC(birthYear, birthMonth - 1, birthDay));
-      if (birthYear < 1900 || args.dateOfBirth > new Date().toISOString().slice(0, 10)
+      if (birthYear < 1900 || args.dateOfBirth > new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date())
         || birthDate.getUTCFullYear() !== birthYear || birthDate.getUTCMonth() !== birthMonth - 1 || birthDate.getUTCDate() !== birthDay) {
         throw new Error("INVALID_DATE_OF_BIRTH");
       }

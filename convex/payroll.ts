@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireIdentity, requireOrganizationAdmin } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 import { canDeletePayrollPeriod, isEmployeeEligibleForPayrollPeriod } from "./lib/rolePolicy";
 import { calculateRegularMinutes, calculateScheduledLeaveMinutes, calculateVerifiedWorkIntervals, localDateTimeUtc } from "./payrollCalculations";
 import { getShiftWindow } from "./attendanceTimePolicy";
@@ -113,9 +114,9 @@ export const generatePeriod = mutation({
     if (overlap.some(p => p.fromDate === args.fromDate && p.toDate === args.toDate)) throw new Error("PAYROLL_PERIOD_ALREADY_EXISTS");
     const organization = await ctx.db.get(user.organizationId);
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
-    const periodStart = localDateTimeUtc(args.fromDate, 0, organization.timezone);
+    const periodStart = localDateTimeUtc(args.fromDate, 0, ORCHID_TIME_ZONE);
     const dayAfterEnd = new Date(Date.parse(args.toDate + "T00:00:00.000Z") + 86400000).toISOString().slice(0, 10);
-    const periodEnd = localDateTimeUtc(dayAfterEnd, 0, organization.timezone);
+    const periodEnd = localDateTimeUtc(dayAfterEnd, 0, ORCHID_TIME_ZONE);
     const [employees, days, overtime, components, attendanceEvents, shiftAssignments, shifts, leaveRequests, leaveTypes] = await Promise.all([
       ctx.db.query("employees").withIndex("by_org_status", q => q.eq("organizationId", user.organizationId).eq("status", "active")).collect(),
       ctx.db.query("attendanceDays").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).collect(),
@@ -140,7 +141,7 @@ export const generatePeriod = mutation({
       events.sort((a, b) => a.receivedAt - b.receivedAt);
       let activeWorkDate: string | null = null;
       for (const event of events) {
-        const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
+        const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(event.receivedAt));
         if (event.eventType === "check_in" && event.reviewStatus !== "rejected" && activeWorkDate === null) {
           activeWorkDate = localDate;
         }
@@ -234,7 +235,7 @@ export const generatePeriod = mutation({
             if (shift.startMinute < 0 || shift.startMinute >= 1440 || shift.endMinute < 0 || shift.endMinute > 1440 || shift.endMinute === shift.startMinute) {
               throw new Error("INVALID_SHIFT_CONFIGURATION:" + employee.employeeCode + ":" + day.workDate);
             }
-            const dayStartAt = localDateTimeUtc(day.workDate, 0, organization.timezone);
+            const dayStartAt = localDateTimeUtc(day.workDate, 0, ORCHID_TIME_ZONE);
             const window = getShiftWindow(dayStartAt, shift.startMinute, shift.endMinute);
             shiftStartAt = window.startAt;
             shiftEndAt = window.endAt;

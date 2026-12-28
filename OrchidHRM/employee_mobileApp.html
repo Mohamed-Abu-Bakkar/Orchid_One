@@ -1578,7 +1578,7 @@ Submit Request
         let employeeHoursView = 'week';
         function renderHours() {
             const workspace = window.__orchidWorkspace;
-            const timeZone = workspace?.timeZone || 'Asia/Kolkata';
+            const timeZone = 'Asia/Kolkata';
             const now = Date.now();
             const dateKey = value => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(value));
             const today = dateKey(now);

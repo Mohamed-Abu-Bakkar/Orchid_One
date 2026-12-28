@@ -77,7 +77,7 @@
     const root = document.getElementById("upcomingList");
     if (!root) return;
     root.replaceChildren();
-    const timeZone = workspace?.timeZone || "Asia/Kolkata";
+    const timeZone = "Asia/Kolkata";
     const dateKey = (date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(date);
     const addDays = (value, days) => {
       const date = new Date(value + "T00:00:00Z");
@@ -559,7 +559,7 @@
           </fieldset>
           <fieldset data-step="1" hidden class="flex flex-col gap-4">
             <div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f4eafa] text-[#5a285f]"><span class="material-symbols-outlined">cake</span></span><div><h3 class="text-base font-bold text-[#38223e]">Date of birth</h3><p class="mt-1 text-xs leading-5 text-[#817486]">Used for employee records and birthday notifications.</p></div></div>
-            <label class="flex flex-col gap-2 text-xs font-semibold text-[#4b3b50]">Date of birth *<input name="dateOfBirth" type="date" required min="1900-01-01" max="${new Date().toISOString().slice(0,10)}" class="w-full rounded-xl border border-[#ded5e2] bg-[#fcfafc] px-3.5 py-3 text-base font-normal text-[#38223e] outline-none transition focus:border-[#75437d] focus:bg-white focus:ring-2 focus:ring-[#75437d]/15"></label>
+            <label class="flex flex-col gap-2 text-xs font-semibold text-[#4b3b50]">Date of birth *<input name="dateOfBirth" type="date" required min="1900-01-01" max="${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())}" class="w-full rounded-xl border border-[#ded5e2] bg-[#fcfafc] px-3.5 py-3 text-base font-normal text-[#38223e] outline-none transition focus:border-[#75437d] focus:bg-white focus:ring-2 focus:ring-[#75437d]/15"></label>
           </fieldset>
           <fieldset data-step="2" hidden class="flex flex-col gap-4">
             <div class="flex items-start gap-3"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f4eafa] text-[#5a285f]"><span class="material-symbols-outlined">contact_emergency</span></span><div><h3 class="text-base font-bold text-[#38223e]">Emergency contact</h3><p class="mt-1 text-xs leading-5 text-[#817486]">A trusted person HR can contact if needed. This section is optional.</p></div></div>
@@ -606,7 +606,7 @@
       emergencyPhone: workspaceProfile.emergencyContact?.phone || "", accountHolder: "", bankName: "", accountNumber: "", ifsc: ""
     };
     Object.entries(values).forEach(([name,value]) => { if (fields(name)) fields(name).value = value; });
-    if (fields("dateOfBirth")) fields("dateOfBirth").max = new Date().toISOString().slice(0,10);
+    if (fields("dateOfBirth")) fields("dateOfBirth").max = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
     let current = 0;
     const names = ["Address","Date of birth","Emergency contact","Bank details","Review"];
     const stepNodes = [...form.querySelectorAll("[data-step]")];
@@ -757,7 +757,7 @@
       if (roleLine) roleLine.textContent = [p.designation, workspace.department?.name, workspace.location?.name].filter(Boolean).join(" · ");
 
       const teamDate = document.getElementById("employeeTeamDate");
-      if (teamDate) teamDate.textContent = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date());
+      if (teamDate) teamDate.textContent = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" }).format(new Date());
       const teamContent = document.getElementById("employeeTeamContent");
       if (teamContent) {
         teamContent.replaceChildren();
@@ -982,7 +982,7 @@
       text("#employeeOfficeName", workspace.location?.name ?? "Work location not assigned");
       text("#employeeOfficeAddress", workspace.location?.address ?? "Office address not configured");
       if (shiftLabel) shiftLabel.textContent = shift ? shift.name + " · " + [shift.startMinute, shift.endMinute].map(value => String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0")).join(" – ") : "No shift assigned today";
-      const clockDate = () => { const now = new Date(); text("#heroClock", now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })); text("#heroDate", now.toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "short", year: "numeric" })); };
+      const clockDate = () => { const now = new Date(); text("#heroClock", now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })); text("#heroDate", now.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "2-digit", month: "short", year: "numeric" })); };
       clockDate(); if (window.__orchidClockTimer) clearInterval(window.__orchidClockTimer); window.__orchidClockTimer = setInterval(clockDate, 1000);
       const summary = workspace.attendanceSummary;
       text("#statMonthAttendance", summary?.scheduledDays ? summary.attendedDays + " / " + summary.scheduledDays : "—");
@@ -1016,7 +1016,7 @@
         const todayLocal = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now);
         const selected = performanceRange === "weekly"
           ? (() => { const date = new Date(todayLocal + "T00:00:00Z"); const weekday = (date.getUTCDay() + 6) % 7; date.setUTCDate(date.getUTCDate() - weekday); const start = date.toISOString().slice(0,10); return Array.from({length:7},(_,i)=>{const d=new Date(start+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);}); })()
-          : Array.from({length: new Date(now.getFullYear(),now.getMonth()+1,0).getDate()},(_,i)=>String(now.getFullYear())+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(i+1).padStart(2,"0"));
+          : Array.from({length: new Date(Date.UTC(Number(todayLocal.slice(0,4)),Number(todayLocal.slice(5,7)),0)).getUTCDate()},(_,i)=>todayLocal.slice(0,8)+String(i+1).padStart(2,"0"));
         const byDate = new Map(performanceDays.map(day => [day.workDate, Math.max(0, Number(day.payableMinutes)||0) / 60]));
         const values = selected.map(date => ({ date, hours: byDate.get(date) ?? 0 }));
         const max = Math.max(8, ...values.map(item => item.hours));
@@ -1092,15 +1092,15 @@
 
 
       const allAcceptedEvents = attendance.filter(event => event.geofencePassed || event.reviewStatus === "approved");
-      const historyTimeZone = workspace.historyTimeZone || "Asia/Kolkata";
-      const dayKey = value => new Intl.DateTimeFormat("en-CA", { historyTimeZone }).format(new Date(value));
+      const historyTimeZone = "Asia/Kolkata";
+      const dayKey = value => new Intl.DateTimeFormat("en-CA", { timeZone: historyTimeZone }).format(new Date(value));
       const localShiftBoundary = (date, minute) => {
         const [year, month, day] = date.split("-").map(Number);
         const target = Date.UTC(year, month - 1, day, Math.floor(minute / 60), minute % 60);
         let guess = target;
         for (let attempt = 0; attempt < 3; attempt++) {
           const parts = new Intl.DateTimeFormat("en-CA", {
-            historyTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
+            timeZone: historyTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
             hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
           }).formatToParts(new Date(guess));
           const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
@@ -1146,11 +1146,13 @@
         return {total,firstIn,lastOut};
       };
       const historyRows=[...historyByDay.entries()].sort((a,b)=>b[0].localeCompare(a[0]));
-      const weekStart=new Date();weekStart.setHours(0,0,0,0);weekStart.setDate(weekStart.getDate()-6);
+      const todayHistoryKey = dayKey(Date.now());
+      const weekStartDate = new Date(todayHistoryKey + "T00:00:00Z"); weekStartDate.setUTCDate(weekStartDate.getUTCDate() - 6);
+      const weekStartKey = weekStartDate.toISOString().slice(0, 10);
       const weekBars=document.getElementById("weekBars");
       if(weekBars){
         weekBars.replaceChildren();
-        const days=Array.from({length:7},(_,i)=>{const d=new Date(weekStart);d.setDate(d.getDate()+i);return d;});
+        const days=Array.from({length:7},(_,i)=>new Date(new Date(weekStartKey+"T00:00:00Z").getTime()+i*86400000));
         const totals=days.map(d=>summarizeDay([...(historyByDay.get(dayKey(d.getTime()))||[])]).total),max=Math.max(1,...totals);
         days.forEach((d,i)=>{const wrap=document.createElement("div");wrap.className="flex-1 flex flex-col items-center justify-end h-full gap-1";const bar=document.createElement("div");bar.className="bar"+(totals[i]?" main":"");bar.style.height=Math.max(4,Math.round(totals[i]/max*100))+"%";bar.title=(totals[i]/3600000).toFixed(2)+" hours";wrap.append(bar);weekBars.append(wrap);});
         text("#hoursWeekLabel",formatAttendanceDate(weekStart)+" – "+formatAttendanceDate(new Date()));
@@ -1171,8 +1173,9 @@
       const historyViewButtons = document.querySelectorAll("#hoursSeg [data-view]");
       const applyHistoryView = view => {
         const days = view === "month" ? 30 : 7;
-        const cutoff = new Date(); cutoff.setHours(0,0,0,0); cutoff.setDate(cutoff.getDate() - (days - 1));
-        const cutoffKey = dayKey(cutoff.getTime());
+        const todayKey = dayKey(Date.now());
+        const cutoffDate = new Date(todayKey + "T00:00:00Z"); cutoffDate.setUTCDate(cutoffDate.getUTCDate() - (days - 1));
+        const cutoffKey = cutoffDate.toISOString().slice(0, 10);
         dailyHours?.querySelectorAll("[data-date]").forEach(row => { row.hidden = row.dataset.date < cutoffKey; });
         historyViewButtons.forEach(button => {
           const active = button.dataset.view === view;
@@ -1634,7 +1637,7 @@
     if (eventType !== "check_in" && eventType !== "check_out") return;
     const workspace = window.__orchidWorkspace;
     const events = workspace?.attendance ?? [];
-    const timeZone = workspace?.timeZone || "Asia/Kolkata";
+    const timeZone = "Asia/Kolkata";
     const localDate = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
     const todaysEvents = events.filter(event => {
       if (!event.receivedAt) return event.workDate === localDate;
