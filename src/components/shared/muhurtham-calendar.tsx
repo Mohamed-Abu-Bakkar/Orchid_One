@@ -4,6 +4,7 @@ import "@/styles/muhurtham-calendar.css";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { indiaDateParts } from "@/lib/timezone";
 
 type RecordItem = { _id: string; date: string; notes?: string; status: "draft" | "published" | "archived" };
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -13,7 +14,7 @@ const dateLabel = (value: string) => new Intl.DateTimeFormat("en-IN", { day: "nu
 const monthLabel = (year: number, month: number) => new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month, 1)));
 
 export function AdminMuhurthamCalendar() {
-  const [cursor, setCursor] = useState(() => new Date());
+  const [cursor, setCursor] = useState(() => { const now = indiaDateParts(); return new Date(Date.UTC(now.year, now.month - 1, 1)); });
   const [selected, setSelected] = useState("");
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [date, setDate] = useState("");
@@ -21,7 +22,7 @@ export function AdminMuhurthamCalendar() {
   const [status, setStatus] = useState<"draft" | "published">("draft");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const year = cursor.getFullYear(), month = cursor.getMonth();
+  const year = cursor.getUTCFullYear(), month = cursor.getUTCMonth();
   const range = monthRange(year, month);
   const records = useQuery(api.muhurtham.listForAdmin, range) as RecordItem[] | undefined;
   const save = useMutation(api.muhurtham.save);
@@ -42,12 +43,12 @@ export function AdminMuhurthamCalendar() {
   };
   const deleteRecord = async (item: RecordItem) => { if (!window.confirm("Delete this Muhurtham entry? This cannot be undone.")) return; try { await remove({ dateId: item._id as any }); setSelected(""); setEditing(null); } catch { setError("Unable to delete this entry."); } };
   return <section className="sec muhurtham-calendar">
-    <div className="page-head"><div><h2 className="t-h1" style={{fontSize:22}}>Muhurtham Calendar</h2><p className="sub">Manage and publish Muhurtham dates for Orchid Flowers.</p></div><div className="page-actions"><button className="btn btn-primary" onClick={() => openNew(selected || new Date().toISOString().slice(0,10))}>+ Add Muhurtham</button></div></div>
+    <div className="page-head"><div><h2 className="t-h1" style={{fontSize:22}}>Muhurtham Calendar</h2><p className="sub">Manage and publish Muhurtham dates for Orchid Flowers.</p></div><div className="page-actions"><button className="btn btn-primary" onClick={() => openNew(selected || (() => { const now = indiaDateParts(); return key(now.year, now.month - 1, now.day); })())}>+ Add Muhurtham</button></div></div>
     <div className="muhurtham-admin-grid">
       <div className="panel p-4 muhurtham-admin-calendar">
         <div className="muhurtham-admin-calendar__toolbar">
           <div><p className="muhurtham-admin-calendar__eyebrow">MONTHLY OVERVIEW</p><h3>{monthLabel(year,month)}</h3></div>
-          <div className="muhurtham-admin-calendar__navigation"><button type="button" aria-label="Previous month" onClick={() => setCursor(new Date(year,month-1,1))}>‹</button><button type="button" aria-label="Next month" onClick={() => setCursor(new Date(year,month+1,1))}>›</button></div>
+          <div className="muhurtham-admin-calendar__navigation"><button type="button" aria-label="Previous month" onClick={() => setCursor(new Date(Date.UTC(year,month-1,1)))}>‹</button><button type="button" aria-label="Next month" onClick={() => setCursor(new Date(Date.UTC(year,month+1,1)))}>›</button></div>
         </div>
         <div className="muhurtham-admin-calendar__weekdays">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(day=><span key={day}>{day}</span>)}</div>
         <div className="muhurtham-admin-calendar__days">{Array.from({length:leading},(_,i)=><span key={"blank"+i} className="muhurtham-admin-calendar__blank"/>)}{Array.from({length:days},(_,i)=>{const value=key(year,month,i+1);const item=byDate.get(value);return <button type="button" key={value} onClick={()=>setSelected(value)} title={item?.notes || undefined} aria-pressed={selected===value} className={["muhurtham-admin-calendar__day",item?"has-entry":"",item?.status==="published"?"is-published":"",item?.status==="draft"?"is-draft":"",selected===value?"is-selected":""].filter(Boolean).join(" ")}><span className="muhurtham-admin-calendar__date">{i+1}</span>{item&&<><span className="muhurtham-admin-calendar__status">{item.status==="published"?"Published":"Draft"}</span>{item.notes?.trim()&&<span className="muhurtham-admin-calendar__notes">{item.notes}</span>}</>}</button>})}</div>
