@@ -2,6 +2,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { indiaDateKey } from "@/lib/timezone";
 import { CheckCircle2, UserPlus } from "lucide-react";
 import { CreatableSelect } from "@/components/admin/creatable-select";
 
@@ -68,7 +69,7 @@ export function EmployeeOnboarding() {
           <label className="policy-field">Email<input className="input" type="email" value={email} onChange={e=>setEmail(e.target.value)} /></label>
           <label className="policy-field">Phone number *<input className="input" required value={phone} onChange={e=>setPhone(e.target.value)} /></label>
           <label className="policy-field">Designation *<input className="input" required value={designation} onChange={e=>setDesignation(e.target.value)} /></label>
-          <label className="policy-field">Date of birth *<input className="input" type="date" required max={new Date().toISOString().slice(0,10)} min="1900-01-01" value={dateOfBirth} onChange={e=>setDateOfBirth(e.target.value)} /></label>
+          <label className="policy-field">Date of birth *<input className="input" type="date" required max={indiaDateKey()} min="1900-01-01" value={dateOfBirth} onChange={e=>setDateOfBirth(e.target.value)} /></label>
           <label className="policy-field">Joining date *<input className="input" type="date" required value={joiningDate} onChange={e=>setJoiningDate(e.target.value)} /></label>
           <div className="onboarding-master-field"><CreatableSelect label="Department *" value={departmentId} options={options.departments.map(d=>({value:d._id,label:d.name}))} placeholder="Select department" required onChange={setDepartmentId} createLabel="Create department" onCreate={async name=>{const result=await createDepartment({name});setOptionMessage(`Department "${result.name}" created and selected.`);return {value:result.departmentId,label:result.name};}}/></div>
           <div className="onboarding-master-field"><CreatableSelect label="Work location *" value={locationId} options={options.locations.map(l=>({value:l._id,label:`${l.name}${l.locationType === "remote" ? " · Remote" : " · Physical"}`}))} placeholder="Select configured location" required onChange={setLocationId} createLabel="Create location draft" onCreate={async name=>{await createLocationDraft({name});setOptionMessage(`Location "${name}" created as a draft. Configure its type and activate it in Locations before assigning employees.`);return null;}}/><p className="t-caption text-tertiary">New locations remain inactive until configured and activated in Locations. Remote locations do not require an address or geofence.</p></div>
