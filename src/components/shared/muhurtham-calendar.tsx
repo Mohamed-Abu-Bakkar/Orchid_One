@@ -70,7 +70,7 @@ export function AdminMuhurthamCalendar() {
 }
 
 export function EmployeeMuhurthamCalendar() {
-  const [cursor,setCursor]=useState(()=>new Date());
+  const [cursor,setCursor]=useState(()=>{const now=indiaDateParts();return new Date(Date.UTC(now.year,now.month-1,1));});
   const [selected,setSelected]=useState("");
   const year=cursor.getUTCFullYear(),month=cursor.getUTCMonth(),range=monthRange(year,month);
   const records=useQuery(api.muhurtham.listPublished,range) as RecordItem[]|undefined;
@@ -80,7 +80,7 @@ export function EmployeeMuhurthamCalendar() {
   const chosen=selected?byDate.get(selected):undefined;
   const now=indiaDateParts();const today=key(now.year,now.month-1,now.day);
   const publishedCount=records?.length ?? 0;
-  const changeMonth=(offset:number)=>{setCursor(new Date(year,month+offset,1));setSelected("");};
+  const changeMonth=(offset:number)=>{setCursor(new Date(Date.UTC(year,month+offset,1)));setSelected("");};
   return <section className="employee-muhurtham" aria-labelledby="employee-muhurtham-title">
     <header className="employee-muhurtham__header">
       <a className="employee-muhurtham__back" href="/employee" aria-label="Back to employee home"><span className="material-symbols-outlined">arrow_back</span></a>
