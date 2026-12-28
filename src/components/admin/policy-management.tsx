@@ -4,6 +4,7 @@ import { getAdminErrorMessage } from "@/lib/admin-errors";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { formatIndiaDate } from "@/lib/timezone";
 import { FileText, Upload, Eye, Archive, CheckCircle2, Clock3, X, ExternalLink } from "lucide-react";
 
 const categories = [
@@ -82,7 +83,7 @@ function PolicyAcknowledgementReport({policyId,title,version,onClose}:{policyId:
  if(rows===undefined)return <div className="panel" style={{marginTop:20}}><div className="panel-body">Loading acknowledgement report…</div></div>;
  const done=rows.filter(r=>r.acknowledgedAt!==null).length;
  return <div className="panel" style={{marginTop:20}}><div className="panel-head"><div><span className="t-h3">{title} · v{version}</span><p className="sub">{done} of {rows.length} active employees acknowledged</p></div><button className="btn btn-outline btn-sm" onClick={onClose}>Close</button></div><div className="panel-body" style={{display:"grid",gap:10}}>
- {rows.map(row=><div className="policy-report-row" key={row.employeeId}><span><strong>{row.name||row.employeeCode}</strong><small>{row.employeeCode}</small></span>{row.acknowledgedAt?<span className="policy-ack-done"><CheckCircle2 size={15}/> {new Date(row.acknowledgedAt).toLocaleString()}</span>:<span className="policy-ack-pending"><Clock3 size={15}/> Pending</span>}</div>)}
+ {rows.map(row=><div className="policy-report-row" key={row.employeeId}><span><strong>{row.name||row.employeeCode}</strong><small>{row.employeeCode}</small></span>{row.acknowledgedAt?<span className="policy-ack-done"><CheckCircle2 size={15}/> {formatIndiaDate(row.acknowledgedAt,{dateStyle:"medium",timeStyle:"short"})}</span>:<span className="policy-ack-pending"><Clock3 size={15}/> Pending</span>}</div>)}
  </div></div>;
 }
 
