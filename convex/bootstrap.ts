@@ -1,5 +1,6 @@
 import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
+import { ORCHID_TIME_ZONE } from "./timezone";
 
 export const seedOrchidOrganization = internalMutation({
   args: {},
@@ -12,7 +13,10 @@ export const seedOrchidOrganization = internalMutation({
       .query("organizations")
       .withIndex("by_code", (q) => q.eq("code", code))
       .unique();
-    if (existing) return existing._id;
+    if (existing) {
+      if (existing.timezone !== ORCHID_TIME_ZONE) await ctx.db.patch(existing._id, { timezone: ORCHID_TIME_ZONE, updatedAt: Date.now() });
+      return existing._id;
+    }
 
     return ctx.db.insert("organizations", {
       name: "Orchid Flowers",
@@ -58,5 +62,22 @@ export const claimPrimarySuperadmin = internalMutation({
 
     await ctx.db.patch(account._id, { isPrimarySuperadmin: true });
     return { claimed: true };
+  },
+});
+
+/** One-time internal migration to standardize all existing organizations on IST. */
+export const enforceIndiaTimezone = internalMutation({
+  args: {},
+  returns: v.object({ updated: v.number(), timezone: v.literal("Asia/Kolkata") }),
+  handler: async (ctx) => {
+    const organizations = await ctx.db.query("organizations").collect();
+    let updated = 0;
+    for (const organization of organizations) {
+      if (organization.timezone !== ORCHID_TIME_ZONE) {
+        await ctx.db.patch(organization._id, { timezone: ORCHID_TIME_ZONE, updatedAt: Date.now() });
+        updated += 1;
+      }
+    }
+    return { updated, timezone: ORCHID_TIME_ZONE };
   },
 });
