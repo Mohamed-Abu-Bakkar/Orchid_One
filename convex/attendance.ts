@@ -2,6 +2,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireIdentity, requireRole } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 import { canTransitionAttendanceEvent, getOrganizationWorkDate, shouldBlockAttendancePunch } from "./attendancePolicy";
 import { calculateShiftWorkBuckets, getShiftWindow } from "./attendanceTimePolicy";
 
@@ -30,10 +31,10 @@ function localDateTimeUtc(date: string, minuteOfDay: number, timeZone: string): 
 }
 
 async function refreshAttendanceDay(ctx: any, employee: any, organization: any, workDate: string) {
-  const start = localDateTimeUtc(workDate, 0, organization.timezone);
+  const start = localDateTimeUtc(workDate, 0, ORCHID_TIME_ZONE);
   // A missed overnight checkout is written at the end of the following local
   // day. Include it so the original workday can be closed and summarized.
-  const end = localDateTimeUtc(workDate, 2880, organization.timezone);
+  const end = localDateTimeUtc(workDate, 2880, ORCHID_TIME_ZONE);
   const events = await ctx.db.query("attendanceEvents")
     .withIndex("by_employee_time", (q: any) => q.eq("employeeId", employee._id).gte("receivedAt", start).lt("receivedAt", end))
     .collect();
@@ -81,8 +82,8 @@ async function createDetectedOvertime(ctx: any, employee: any, organization: any
   if (!shift || shift.organizationId !== employee.organizationId || !shift.isActive) return null;
   // Overnight shifts require an explicit cross-workday attribution policy.
   if (shift.endMinute <= shift.startMinute || shift.startMinute < 0 || shift.endMinute > 1440) return null;
-  const shiftStartAt = localDateTimeUtc(workDate, shift.startMinute, organization.timezone);
-  const shiftEndAt = localDateTimeUtc(workDate, shift.endMinute, organization.timezone);
+  const shiftStartAt = localDateTimeUtc(workDate, shift.startMinute, ORCHID_TIME_ZONE);
+  const shiftEndAt = localDateTimeUtc(workDate, shift.endMinute, ORCHID_TIME_ZONE);
   const accepted = events.filter(event => event.locationType === "remote" || event.geofencePassed === true || event.reviewStatus === "approved");
   const buckets = calculateShiftWorkBuckets(accepted, shiftStartAt, shiftEndAt);
   const detectedMinutes = buckets.overtimeMinutes;
@@ -134,8 +135,8 @@ export const recordPunch = mutation({
 
     const organization = await ctx.db.get(user.organizationId);
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
-    const localToday = getOrganizationWorkDate(Date.now(), organization.timezone);
-    const todayStart = localDateTimeUtc(localToday, 0, organization.timezone);
+    const localToday = getOrganizationWorkDate(Date.now(), ORCHID_TIME_ZONE);
+    const todayStart = localDateTimeUtc(localToday, 0, ORCHID_TIME_ZONE);
 
     // Read every pending review for this employee; a bounded recent-events
     // window could hide an older unresolved check-in or break event.
@@ -155,7 +156,7 @@ export const recordPunch = mutation({
       .order("desc")
       .first() ?? undefined;
 
-    if (shouldBlockAttendancePunch(localToday, pendingEvents, organization.timezone, latestPriorNonRejected)) {
+    if (shouldBlockAttendancePunch(localToday, pendingEvents, ORCHID_TIME_ZONE, latestPriorNonRejected)) {
       throw new Error("ATTENDANCE_REVIEW_PENDING");
     }
     const todayEvents = await ctx.db.query("attendanceEvents")
@@ -193,7 +194,7 @@ export const recordPunch = mutation({
       metadata: { eventType: args.eventType, locationType, geofencePassed: geofencePassed ?? null, distanceM: distance === null ? null : Math.round(distance), gpsCaptured: hasCompleteGps, reviewStatus: reviewStatus ?? "not_required" },
       createdAt: now,
     });
-    const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(now));
+    const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(now));
     const refreshed = await refreshAttendanceDay(ctx, employee, organization, workDate);
     const overtimeRequestId = args.eventType === "check_out" && !refreshed.pending && !refreshed.incomplete
       ? await createDetectedOvertime(ctx, employee, organization, workDate, refreshed.events)
@@ -264,7 +265,7 @@ export const finalizeGeofenceException = mutation({
     const employee = await ctx.db.get(event.employeeId);
     const organization = await ctx.db.get(admin.organizationId);
     if (employee && organization) {
-      const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
+      const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(event.receivedAt));
       const refreshed = await refreshAttendanceDay(ctx, employee, organization, workDate);
       if (args.decision === "approved" && event.eventType === "check_out" && !refreshed.pending && !refreshed.incomplete) {
         const overtimeRequestId = await createDetectedOvertime(ctx, employee, organization, workDate, refreshed.events);
@@ -338,8 +339,8 @@ export const adminRegister = query({
       const employee = await ctx.db.get(args.employeeId);
       if (!employee || employee.organizationId !== admin.organizationId) throw new Error("EMPLOYEE_NOT_FOUND");
     }
-    const startAt = localDateStartUtc(args.fromDate, organization.timezone);
-    const endAt = localDateStartUtc(nextDate(args.toDate), organization.timezone);
+    const startAt = localDateStartUtc(args.fromDate, ORCHID_TIME_ZONE);
+    const endAt = localDateStartUtc(nextDate(args.toDate), ORCHID_TIME_ZONE);
     const [events, scheduledShifts, attendanceDays] = await Promise.all([
       args.employeeId
         ? ctx.db.query("attendanceEvents")
@@ -404,7 +405,7 @@ export const adminRegister = query({
     for (const event of filtered) {
       const employee = employeeMap.get(String(event.employeeId));
       if (!employee) continue;
-      const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(event.receivedAt));
+      const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(event.receivedAt));
       const key = String(event.employeeId) + ":" + workDate;
       let row = groups.get(key);
       if (!row) {
@@ -483,7 +484,7 @@ export const adminRegister = query({
     return {
       fromDate: args.fromDate,
       toDate: args.toDate,
-      timezone: organization.timezone,
+      timezone: ORCHID_TIME_ZONE,
       totalEvents: filtered.length,
       truncated: hasMoreEvents || hasMoreSchedules || hasMoreDays,
       recordedDays: rows.length,
@@ -508,8 +509,8 @@ export const autoCheckoutAtDayEnd = internalMutation({
     let checkedOut = 0;
     let skipped = 0;
     for (const organization of organizations) {
-      const localToday = getOrganizationWorkDate(now, organization.timezone);
-      const dayEnd = localDateTimeUtc(localToday, 0, organization.timezone) - 1;
+      const localToday = getOrganizationWorkDate(now, ORCHID_TIME_ZONE);
+      const dayEnd = localDateTimeUtc(localToday, 0, ORCHID_TIME_ZONE) - 1;
       const scanStart = dayEnd - 36 * 60 * 60 * 1000;
       const employees = await ctx.db.query("employees").withIndex("by_org_status", q => q.eq("organizationId", organization._id).eq("status", "active")).collect();
       for (const employee of employees) {
@@ -526,13 +527,13 @@ export const autoCheckoutAtDayEnd = internalMutation({
         }
         if (!openCheckIn) continue;
         if (accepted.some(event => event.reviewStatus === "pending")) { skipped++; continue; }
-        const workDate = getOrganizationWorkDate(openCheckIn.receivedAt, organization.timezone);
+        const workDate = getOrganizationWorkDate(openCheckIn.receivedAt, ORCHID_TIME_ZONE);
         const assignments = await ctx.db.query("shiftAssignments").withIndex("by_employee_date", q => q.eq("employeeId", employee._id).eq("workDate", workDate)).collect();
         if (assignments.length > 1) { skipped++; continue; }
         const shiftId = assignments[0]?.shiftId ?? employee.defaultShiftId;
         const shift = shiftId ? await ctx.db.get(shiftId) : null;
         if (!shift || shift.organizationId !== organization._id || !shift.isActive || shift.startMinute < 0 || shift.startMinute >= 1440 || shift.endMinute < 0 || shift.endMinute > 1440 || shift.startMinute === shift.endMinute) { skipped++; continue; }
-        const shiftEndAt = localDateTimeUtc(workDate, shift.endMinute, organization.timezone) + (shift.endMinute < shift.startMinute ? 86400000 : 0);
+        const shiftEndAt = localDateTimeUtc(workDate, shift.endMinute, ORCHID_TIME_ZONE) + (shift.endMinute < shift.startMinute ? 86400000 : 0);
         if (shiftEndAt > dayEnd) continue;
         const location = await ctx.db.get(employee.locationId);
         if (!location || location.organizationId !== organization._id) { skipped++; continue; }
@@ -567,9 +568,9 @@ export const backfillMidnightCheckouts = internalMutation({
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
     const results: Array<{ workDate: string; status: string; overtimeMinutes?: number }> = [];
     for (const workDate of [...new Set(args.workDates)].sort()) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate) || Number.isNaN(Date.parse(`${workDate}T00:00:00.000Z`)) || new Date(`${workDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== workDate || workDate >= getOrganizationWorkDate(Date.now(), organization.timezone)) throw new Error("INVALID_BACKFILL_DATE");
-      const dayStart = localDateTimeUtc(workDate, 0, organization.timezone);
-      const dayEnd = localDateTimeUtc(nextDate(workDate), 0, organization.timezone) - 1;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate) || Number.isNaN(Date.parse(`${workDate}T00:00:00.000Z`)) || new Date(`${workDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== workDate || workDate >= getOrganizationWorkDate(Date.now(), ORCHID_TIME_ZONE)) throw new Error("INVALID_BACKFILL_DATE");
+      const dayStart = localDateTimeUtc(workDate, 0, ORCHID_TIME_ZONE);
+      const dayEnd = localDateTimeUtc(nextDate(workDate), 0, ORCHID_TIME_ZONE) - 1;
       const events = await ctx.db.query("attendanceEvents")
         .withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", dayStart).lte("receivedAt", dayEnd))
         .collect();
@@ -601,9 +602,9 @@ export const liveAdminRoster = query({
     const organization = await ctx.db.get(admin.organizationId);
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
     const now = Date.now();
-    const today = getOrganizationWorkDate(now, organization.timezone);
-    const todayStart = localDateTimeUtc(today, 0, organization.timezone);
-    const tomorrowStart = localDateTimeUtc(today, 1440, organization.timezone);
+    const today = getOrganizationWorkDate(now, ORCHID_TIME_ZONE);
+    const todayStart = localDateTimeUtc(today, 0, ORCHID_TIME_ZONE);
+    const tomorrowStart = localDateTimeUtc(today, 1440, ORCHID_TIME_ZONE);
     const [employees, assignments, supervisorAccounts] = await Promise.all([
       ctx.db.query("employees")
         .withIndex("by_org_status", q => q.eq("organizationId", admin.organizationId).eq("status", "active"))
@@ -643,12 +644,12 @@ export const liveAdminRoster = query({
           .order("asc").take(200),
       ]);
       const validShift = assigned.length <= 1 && shift && shift.organizationId === admin.organizationId && shift.isActive;
-      const shiftStartAt = validShift ? localDateTimeUtc(today, shift.startMinute, organization.timezone) : null;
+      const shiftStartAt = validShift ? localDateTimeUtc(today, shift.startMinute, ORCHID_TIME_ZONE) : null;
       const shiftEndAt = validShift
-        ? localDateTimeUtc(today, shift.endMinute, organization.timezone) + (shift.endMinute <= shift.startMinute ? 86400000 : 0)
+        ? localDateTimeUtc(today, shift.endMinute, ORCHID_TIME_ZONE) + (shift.endMinute <= shift.startMinute ? 86400000 : 0)
         : null;
       const workEvents = events.filter(event => {
-        const eventDate = getOrganizationWorkDate(event.receivedAt, organization.timezone);
+        const eventDate = getOrganizationWorkDate(event.receivedAt, ORCHID_TIME_ZONE);
         return eventDate === today || (shiftEndAt !== null && shiftEndAt > tomorrowStart && event.receivedAt < shiftEndAt);
       }).filter(event => event.reviewStatus !== "rejected");
       let state: "not_checked_in" | "present" | "on_break" | "checked_out" = "not_checked_in";
@@ -705,7 +706,7 @@ export const liveAdminRoster = query({
     }, {});
     return {
       workDate: today,
-      timezone: organization.timezone,
+      timezone: ORCHID_TIME_ZONE,
       generatedAt: now,
       totalEmployees: rows.length,
       statusCounts,
