@@ -77,7 +77,7 @@
     const root = document.getElementById("upcomingList");
     if (!root) return;
     root.replaceChildren();
-    const timeZone = workspace?.timeZone || "Asia/Kolkata";
+    const timeZone = "Asia/Kolkata";
     const dateKey = (date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(date);
     const addDays = (value, days) => {
       const date = new Date(value + "T00:00:00Z");
@@ -1637,7 +1637,7 @@
     if (eventType !== "check_in" && eventType !== "check_out") return;
     const workspace = window.__orchidWorkspace;
     const events = workspace?.attendance ?? [];
-    const timeZone = workspace?.timeZone || "Asia/Kolkata";
+    const timeZone = "Asia/Kolkata";
     const localDate = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
     const todaysEvents = events.filter(event => {
       if (!event.receivedAt) return event.workDate === localDate;
