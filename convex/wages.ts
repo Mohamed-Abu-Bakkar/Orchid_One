@@ -204,7 +204,7 @@ export const hourlyAdminData = query({
     const [rateSets, reviews, events, overtimeRequests] = await Promise.all([
       Promise.all(employees.map(employee => ctx.db.query("wageRates").withIndex("by_employee_effective", q => q.eq("employeeId", employee._id)).collect())),
       ctx.db.query("hourlyWageReviews").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
-      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(previousDate, org.timezone)).lt("receivedAt", dateStartUtc(twoDaysAfterToDate, org.timezone))).take(5001),
+      ctx.db.query("attendanceEvents").withIndex("by_org_time", q => q.eq("organizationId", user.organizationId).gte("receivedAt", dateStartUtc(previousDate, ORCHID_TIME_ZONE)).lt("receivedAt", dateStartUtc(twoDaysAfterToDate, ORCHID_TIME_ZONE))).take(5001),
       ctx.db.query("overtimeRequests").withIndex("by_org_date", q => q.eq("organizationId", user.organizationId).gte("workDate", args.fromDate).lte("workDate", args.toDate)).take(5001),
     ]);
     const employeeMap = new Map(employees.map(e => [String(e._id), e]));
@@ -216,7 +216,7 @@ export const hourlyAdminData = query({
       if ((!current || rate.effectiveFrom > current.effectiveFrom) && rate.effectiveFrom <= args.toDate && (!rate.effectiveTo || rate.effectiveTo >= args.fromDate)) latestRates.set(key, rate);
     }
     const localDateTime = (timestamp: number) => {
-      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: org.timezone, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).formatToParts(new Date(timestamp));
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).formatToParts(new Date(timestamp));
       const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
       return { date: values.year + "-" + values.month + "-" + values.day, minute: Number(values.hour) * 60 + Number(values.minute) };
     };
@@ -295,7 +295,7 @@ export const hourlyAdminData = query({
       const shift = shiftId ? await ctx.db.get(shiftId) : null;
       const validShift = assignments.length <= 1 && shift && shift.organizationId === user.organizationId && shift.isActive &&
         shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute >= 0 && shift.endMinute <= 1440 && shift.startMinute !== shift.endMinute;
-      const shiftWindow = validShift ? getShiftWindow(dateStartUtc(workDate, org.timezone), shift.startMinute, shift.endMinute) : null;
+      const shiftWindow = validShift ? getShiftWindow(dateStartUtc(workDate, ORCHID_TIME_ZONE), shift.startMinute, shift.endMinute) : null;
       const shiftStartAt = shiftWindow?.startAt;
       const shiftEndAt = shiftWindow?.endAt;
       const buckets = !incomplete && !pendingPunchReview
@@ -377,7 +377,7 @@ export const hourlyAdminData = query({
       pageSize,
       pageCount: Math.max(1, Math.ceil(rows.length / pageSize)),
       truncated: events.length > 5000 || reviews.length > 5000 || overtimeRequests.length > 5000,
-      timezone: org.timezone,
+      timezone: ORCHID_TIME_ZONE,
     };
   },
 });
@@ -433,8 +433,8 @@ export const submitHourlyReview = mutation({
       shift.startMinute >= 0 && shift.startMinute < 1440 && shift.endMinute >= 0 && shift.endMinute < 1440 &&
       shift.startMinute !== shift.endMinute;
     if (!validShift) throw new Error("VALID_SHIFT_REQUIRED_FOR_HOURLY_REVIEW");
-    const { startAt: shiftStartAt, endAt: shiftEndAt } = getShiftWindow(dateStartUtc(args.workDate, org.timezone), shift.startMinute, shift.endMinute);
-    const eventWindowStart = dateStartUtc(args.workDate, org.timezone);
+    const { startAt: shiftStartAt, endAt: shiftEndAt } = getShiftWindow(dateStartUtc(args.workDate, ORCHID_TIME_ZONE), shift.startMinute, shift.endMinute);
+    const eventWindowStart = dateStartUtc(args.workDate, ORCHID_TIME_ZONE);
     const events = await ctx.db.query("attendanceEvents").withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", eventWindowStart).lt("receivedAt", shiftEndAt + 12 * 60 * 60000)).collect();
     if (!events.length || events.some(event => event.reviewStatus === "pending")) throw new Error("ATTENDANCE_MISSING_OR_PENDING_REVIEW");
     events.sort((a,b) => a.receivedAt - b.receivedAt);
