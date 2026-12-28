@@ -5,12 +5,13 @@ import { getAdminErrorMessage } from "@/lib/admin-errors";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { indiaDateKey } from "@/lib/timezone";
 import { Plus, Wallet, UserRound, Settings2, Archive, CheckCircle2, Pencil } from "lucide-react";
 
 type Line = { componentId: string; amount: string; reason: string };
 const money = (paise?: number) => paise === undefined ? "—" : new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(paise / 100);
 const toPaise = (value: string) => Math.round(Number(value) * 100);
-const localDate = () => { const date = new Date(); return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-"); };
+const localDate = () => indiaDateKey();
 
 export function WageManagement() {
   const data = useQuery(api.wages.listForAdmin, {});
