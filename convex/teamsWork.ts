@@ -2,6 +2,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { requireAdmin, requireIdentity, requireWorkforceManager } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 const dateOk=(s:string)=>/^\d{4}-\d{2}-\d{2}$/.test(s);
 const dayNumber=(date:string)=>Math.floor(Date.parse(date+"T00:00:00Z")/86400000);
 const dateFromDay=(day:number)=>new Date(day*86400000).toISOString().slice(0,10);
@@ -163,7 +164,7 @@ export const generateDueRecurringWork=internalMutation({args:{},handler:async(ct
  let generated=0;
  for(const schedule of schedules){
   const org=await ctx.db.get(schedule.organizationId);if(!org)continue;
-  const today=new Intl.DateTimeFormat("en-CA",{timeZone:org.timezone||"Asia/Kolkata"}).format(new Date());
+  const today=new Intl.DateTimeFormat("en-CA",{timeZone:ORCHID_TIME_ZONE}).format(new Date());
   let due=schedule.nextRunDate,latest=due,processed=0;
   while(due<=today&&(!schedule.endDate||due<=schedule.endDate)&&processed<31){
    let ids:Id<"employees">[]=[];
