@@ -1146,7 +1146,9 @@
         return {total,firstIn,lastOut};
       };
       const historyRows=[...historyByDay.entries()].sort((a,b)=>b[0].localeCompare(a[0]));
-      const weekStartKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() - 6 * 86400000));
+      const todayHistoryKey = dayKey(Date.now());
+      const weekStartDate = new Date(todayHistoryKey + "T00:00:00Z"); weekStartDate.setUTCDate(weekStartDate.getUTCDate() - 6);
+      const weekStartKey = weekStartDate.toISOString().slice(0, 10);
       const weekBars=document.getElementById("weekBars");
       if(weekBars){
         weekBars.replaceChildren();
