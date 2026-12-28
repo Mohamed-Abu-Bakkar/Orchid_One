@@ -448,8 +448,9 @@ export const getProfileForAdmin = query({
 
     const now = Date.now();
     const startAt = now - 90 * 24 * 60 * 60 * 1000;
-    const startDate = new Date(startAt).toISOString().slice(0, 10);
-    const year = new Date(now).getFullYear();
+    const startDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(startAt));
+    const endDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(now));
+    const year = Number(endDate.slice(0, 4));
     const [department, location, defaultShift, accounts, attendanceDays, attendanceEvents, leaveRequests, leaveBalances, overtimeRequests, documents, workProgress, feedback, wageRecords] = await Promise.all([
       ctx.db.get(employee.departmentId),
       ctx.db.get(employee.locationId),
@@ -508,7 +509,7 @@ export const getProfileForAdmin = query({
         createdAt: employee.createdAt, updatedAt: employee.updatedAt,
       },
       accounts: accounts.map(account => ({ role: account.role, status: account.accountStatus ?? "active", email: account.email ?? "", isActive: account.isActive, createdAt: account.createdAt })),
-      period: { startDate, endDate: new Date(now).toISOString().slice(0, 10), days: 90 },
+      period: { startDate, endDate, days: 90 },
       analytics: {
         attendanceDays: attendanceDays.length, presentDays, exceptionDays,
         
@@ -687,7 +688,7 @@ function validateDateOfBirth(value: string) {
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) throw new Error("INVALID_DATE_OF_BIRTH");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date());
   if (value > today || year < 1900) throw new Error("INVALID_DATE_OF_BIRTH");
 }
 
