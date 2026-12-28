@@ -2,6 +2,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { requireIdentity } from "./lib/auth";
+import { ORCHID_TIME_ZONE } from "./timezone";
 import { notifyOrganizationAdmins } from "./lib/notifications";
 import { canChangeAccountStatus, canChangePrimarySuperadmin, canManageAccountRole } from "./lib/rolePolicy";
 import { calculateShiftWorkBuckets } from "./attendanceTimePolicy";
@@ -16,7 +17,7 @@ export const myWorkspace = query({
     const employee = await ctx.db.get(user.employeeId);
     if (!employee || employee.organizationId !== user.organizationId || employee.status !== "active") return emptyWorkspace;
     const organization = await ctx.db.get(user.organizationId);
-    const timeZone = organization?.timezone ?? "Asia/Kolkata";
+    const timeZone = ORCHID_TIME_ZONE;
     const now = new Date();
     const dateKey = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(date);
     const today = dateKey(now), monthStart = today.slice(0, 7) + "-01";
@@ -1102,7 +1103,7 @@ export const myTodayWageEstimate = query({
     const organization = await ctx.db.get(user.organizationId);
     if (!organization) throw new Error("ORGANIZATION_NOT_FOUND");
     const now = Date.now();
-    const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: organization.timezone }).format(new Date(now));
+    const workDate = new Intl.DateTimeFormat("en-CA", { timeZone: ORCHID_TIME_ZONE }).format(new Date(now));
     if (employee.employmentType === "permanent") {
       return { employmentType: "permanent", amountPaise: null, payableMinutes: 0, ratePaise: null, status: "monthly", note: "Monthly salary is finalized through payroll." };
     }
@@ -1120,8 +1121,8 @@ export const myTodayWageEstimate = query({
       return { employmentType: employee.employmentType, amountPaise: null, payableMinutes: 0, ratePaise: null, status: "rate_missing", note: "Your active wage rate is not configured yet." };
     }
 
-    const dayStart = employeeLocalDateTimeUtc(workDate, 0, organization.timezone);
-    const nextDayStart = employeeLocalDateTimeUtc(workDate, 1440, organization.timezone);
+    const dayStart = employeeLocalDateTimeUtc(workDate, 0, ORCHID_TIME_ZONE);
+    const nextDayStart = employeeLocalDateTimeUtc(workDate, 1440, ORCHID_TIME_ZONE);
     const allEvents = await ctx.db.query("attendanceEvents")
       .withIndex("by_employee_time", q => q.eq("employeeId", employee._id).gte("receivedAt", dayStart).lt("receivedAt", nextDayStart))
       .collect();
@@ -1155,8 +1156,8 @@ export const myTodayWageEstimate = query({
     if (shiftId && (!shift || shift.organizationId !== user.organizationId || !shift.isActive || shift.endMinute <= shift.startMinute || shift.endMinute > 1440)) {
       return { employmentType: employee.employmentType, amountPaise: null, payableMinutes: 0, ratePaise: rate.amountPaise, status: "schedule_exception", note: "Today's shift cannot be used for an estimate." };
     }
-    const shiftStartAt = shift ? employeeLocalDateTimeUtc(workDate, shift.startMinute, organization.timezone) : undefined;
-    const shiftEndAt = shift ? employeeLocalDateTimeUtc(workDate, shift.endMinute, organization.timezone) : undefined;
+    const shiftStartAt = shift ? employeeLocalDateTimeUtc(workDate, shift.startMinute, ORCHID_TIME_ZONE) : undefined;
+    const shiftEndAt = shift ? employeeLocalDateTimeUtc(workDate, shift.endMinute, ORCHID_TIME_ZONE) : undefined;
     let payableMinutes = 0;
     try {
       payableMinutes = calculateShiftWorkBuckets(calculationEvents, shiftStartAt, shiftEndAt).regularMinutes;
