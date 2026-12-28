@@ -72,13 +72,13 @@ export function AdminMuhurthamCalendar() {
 export function EmployeeMuhurthamCalendar() {
   const [cursor,setCursor]=useState(()=>new Date());
   const [selected,setSelected]=useState("");
-  const year=cursor.getFullYear(),month=cursor.getMonth(),range=monthRange(year,month);
+  const year=cursor.getUTCFullYear(),month=cursor.getUTCMonth(),range=monthRange(year,month);
   const records=useQuery(api.muhurtham.listPublished,range) as RecordItem[]|undefined;
   const byDate=useMemo(()=>new Map((records??[]).map(item=>[item.date,item])),[records]);
   const days=new Date(Date.UTC(year,month+1,0)).getUTCDate();
   const leading=new Date(Date.UTC(year,month,1)).getUTCDay();
   const chosen=selected?byDate.get(selected):undefined;
-  const today=key(new Date().getFullYear(),new Date().getMonth(),new Date().getDate());
+  const now=indiaDateParts();const today=key(now.year,now.month-1,now.day);
   const publishedCount=records?.length ?? 0;
   const changeMonth=(offset:number)=>{setCursor(new Date(year,month+offset,1));setSelected("");};
   return <section className="employee-muhurtham" aria-labelledby="employee-muhurtham-title">
