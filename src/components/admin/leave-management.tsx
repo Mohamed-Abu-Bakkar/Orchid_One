@@ -5,11 +5,12 @@ import { useAdminStatus } from "@/components/admin/admin-status";
 import { useState } from "react";
 import { useMutation,useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { indiaDateParts, formatIndiaDate } from "@/lib/timezone";
 
 const days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-const todayYear=new Date().getFullYear();
-const currentMonthValue=()=>{const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;};
-const monthLabel=(value:string)=>{const [year,month]=value.split("-").map(Number);return new Date(year,month-1,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"});};
+const todayYear=indiaDateParts().year;
+const currentMonthValue=()=>{const {year,month}=indiaDateParts();return `${year}-${String(month).padStart(2,"0")}`;};
+const monthLabel=(value:string)=>{const [year,month]=value.split("-").map(Number);return formatIndiaDate(Date.UTC(year,month-1,1,12),{month:"long",year:"numeric"});};
 const leavePortionLabels: Record<string,string> = { full: "Full day", first_half: "First half", second_half: "Second half" };
 export function LeaveManagement(){
  const { success, error } = useAdminStatus();
