@@ -4,12 +4,13 @@ import { getAdminErrorMessage } from "@/lib/admin-errors";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { indiaDateKey, indiaDateParts } from "@/lib/timezone";
 import { CheckCircle2, LockKeyhole, Play, Wallet, Trash2 } from "lucide-react";
 
 const money=(p?:number)=>p===undefined?"—":new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(p/100);
-const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
+const today=()=>indiaDateKey();
 const monthStart=()=>today().slice(0,7)+"-01";
-const monthEnd=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth()+1,0).toLocaleDateString("en-CA");};
+const monthEnd=()=>{const {year,month}=indiaDateParts();return `${year}-${String(month).padStart(2,"0")}-${String(new Date(Date.UTC(year,month,0)).getUTCDate()).padStart(2,"0")}`;};
 
 export function PayrollManagement(){
  const periods=useQuery(api.payroll.listPeriods,{});
