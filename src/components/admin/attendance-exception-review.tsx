@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
+import { formatIndiaDate } from "@/lib/timezone";
 import { CheckCircle2, Clock3, XCircle } from "lucide-react";
 
 export function AttendanceExceptionReview() {
@@ -49,7 +50,7 @@ export function AttendanceExceptionReview() {
           <div className="panel-head"><div><h3 className="t-h3">{item.employeeName}</h3><p className="t-caption text-tertiary">{item.employeeCode}</p></div><span className="badge badge-warning"><Clock3 size={13}/>{title}</span></div>
           <div className="panel-body">
             <p className="t-body-sm"><strong>Event:</strong> {item.eventType.replace("_", " ")}</p>
-            <p className="t-body-sm"><strong>Recorded:</strong> {new Date(item.receivedAt).toLocaleString("en-IN")}</p>
+            <p className="t-body-sm"><strong>Recorded:</strong> {formatIndiaDate(item.receivedAt,{dateStyle:"medium",timeStyle:"short"})}</p>
             <p className="t-body-sm"><strong>Location:</strong> {item.locationName} · {item.locationType}</p>
             <p className="t-body-sm"><strong>Geofence:</strong> {item.geofencePassed === null ? "Not evaluated" : item.geofencePassed ? "Passed" : "Failed"}</p>
             {item.supervisorRecommendation && <p className="t-body-sm"><strong>Supervisor recommendation:</strong> {item.supervisorRecommendation}{item.supervisorNote ? " · " + item.supervisorNote : ""}</p>}
